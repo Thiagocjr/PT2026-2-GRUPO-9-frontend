@@ -212,7 +212,10 @@ export default function HomeStock() {
         </form>
 
         <section className="mt-4">
-          <h2 className="text-xl font-extrabold text-black sm:text-2xl">Categoria</h2>
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-xl font-extrabold text-black sm:text-2xl">Categoria</h2>
+            <Link href={logado ? '/ver_mais_logado' : '/ver_mais_visitante'} aria-label="Ver mais: todos os produtos" className="shrink-0 text-xs font-semibold text-purple-600 hover:text-purple-800">ver mais</Link>
+          </div>
 
           <div className="-mx-1 mt-3 flex gap-4 overflow-x-auto px-1 py-2 sm:gap-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {categorias.map(({ nome, slug, icone: Icone }) => {
