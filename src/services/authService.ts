@@ -12,6 +12,12 @@ export interface ForgotPasswordDto {
 
 export type AuthenticatedUser = {
     id: number;
+    username: string;
+    name: string;
+    email: string;
+    profilePictureUrl: string | null;
+    createdAt: string;
+    updatedAt: string;
 };
 
 export async function loginUser(data: LoginDto) {

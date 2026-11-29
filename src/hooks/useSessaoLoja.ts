@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getCurrentUser } from '../services/authService';
+import { getCurrentUser, type AuthenticatedUser } from '../services/authService';
 
 export type EstadoSessaoLoja =
   | { status: 'checking' }
   | { status: 'visitor' }
-  | { status: 'authenticated'; userId: number };
+  | { status: 'authenticated'; userId: number; user: AuthenticatedUser };
 
 export function useSessaoLoja(ownerId?: number) {
   const [session, setSession] = useState<EstadoSessaoLoja>({ status: 'checking' });
@@ -18,9 +18,9 @@ export function useSessaoLoja(ownerId?: number) {
     Promise.resolve(token)
       .then((storedToken) => storedToken ? getCurrentUser() : null)
       .then((user) => {
-        const validUserId = user && Number.isInteger(user.id) ? user.id : null;
+        const validUser = user && Number.isInteger(user.id) ? user : null;
         if (active) {
-          setSession(validUserId === null ? { status: 'visitor' } : { status: 'authenticated', userId: validUserId });
+          setSession(validUser === null ? { status: 'visitor' } : { status: 'authenticated', userId: validUser.id, user: validUser });
         }
       })
       .catch(() => { if (active) setSession({ status: 'visitor' }); });
@@ -32,6 +32,7 @@ export function useSessaoLoja(ownerId?: number) {
   return {
     status: session.status,
     userId: authenticated ? session.userId : null,
+    user: authenticated ? session.user : null,
     authenticated,
     isOwner: authenticated && ownerId !== undefined && session.userId === ownerId,
   };
