@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, Package } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Package, Pencil } from 'lucide-react';
 import Header from '../Header';
+import ModalEditarProduto from '../ModalEditarProduto';
 import CardProdutoLoja, { formatPrice } from '../lojas/CardProdutoLoja';
 import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
 import { listarAvaliacoesLoja } from '@/src/services/avaliacoesService';
@@ -22,6 +24,8 @@ export default function PaginaProduto({ storeId, productId }: { storeId: number;
   const [productsErrorId, setProductsErrorId] = useState<number | null>(null);
   const [ratingsErrorId, setRatingsErrorId] = useState<number | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [editando, setEditando] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     let active = true;
@@ -48,6 +52,13 @@ export default function PaginaProduto({ storeId, productId }: { storeId: number;
     [products, productId],
   );
   const session = useSessaoLoja(store?.ownerId);
+
+  const fecharEdicao = useCallback(() => setEditando(false), []);
+  const recarregarProdutos = useCallback(() => {
+    listarProdutosDaLoja(storeId)
+      .then((data) => setProductsResult({ storeId, data }))
+      .catch(() => setProductsErrorId(storeId));
+  }, [storeId]);
 
   const badge = store ? { name: store.name, imageUrl: store.stickerUrl || store.logoUrl } : undefined;
   const productImages = useMemo(() => [...(product?.images ?? [])].sort((a, b) => a.order - b.order || a.id - b.id), [product]);
@@ -96,7 +107,19 @@ export default function PaginaProduto({ storeId, productId }: { storeId: number;
             </div>
 
             <article className="min-w-0 lg:pt-0">
-              <h1 className="text-3xl font-medium leading-tight sm:text-4xl lg:text-[48px]">{product.name}</h1>
+              <div className="flex items-start gap-3">
+                <h1 className="text-3xl font-medium leading-tight sm:text-4xl lg:text-[48px]">{product.name}</h1>
+                {session.isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setEditando(true)}
+                    aria-label={`Editar produto ${product.name}`}
+                    className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#8a38f5] text-white transition hover:bg-[#6a38f3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] sm:mt-2 lg:mt-3"
+                  >
+                    <Pencil aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                )}
+              </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-base sm:text-lg">
                 <Link href={`/lojas/${storeId}/avaliacoes`} className="inline-flex items-center gap-1 hover:underline" aria-label={ratings ? `${(reviewAverage ?? 0).toFixed(1)} estrelas, ${ratings.length} avaliações da loja` : 'Consultar avaliações da loja'}>
                   {ratingsErrorId === storeId ? 'Avaliações indisponíveis' : ratings === null ? 'Carregando avaliações...' : <><span className="text-[#ffe500]" aria-hidden="true">★</span>{(reviewAverage ?? 0).toFixed(1)} | {ratings.length} {ratings.length === 1 ? 'review' : 'reviews'}</>}
@@ -114,6 +137,24 @@ export default function PaginaProduto({ storeId, productId }: { storeId: number;
           </div>
         )}
       </section>
+
+      {editando && product && store && session.isOwner && (
+        <ModalEditarProduto
+          key={product.id}
+          produto={product}
+          storeCategoryId={store.categoryId}
+          onFechar={fecharEdicao}
+          onSalvo={() => {
+            setEditando(false);
+            setSelectedImage(0);
+            recarregarProdutos();
+          }}
+          onDeletado={() => {
+            setEditando(false);
+            router.push(`/lojas/${storeId}`);
+          }}
+        />
+      )}
 
       <section className="bg-[#f6f3e4] pb-12 pt-4 text-black">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-[5%]">
