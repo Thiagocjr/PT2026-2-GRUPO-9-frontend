@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { LogOut, ShoppingBag, Store, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { logoutUser } from '@/src/services/authService';
 
 type HeaderProps = {
   variant?: 'guest' | 'authenticated';
@@ -13,6 +14,10 @@ type HeaderProps = {
 
 export default function Header({ variant = 'guest', profileHref = '/login', activeItem }: HeaderProps) {
   const router = useRouter();
+  function handleLogout() {
+    logoutUser();
+    router.replace('/login');
+  }
   const navigationLinks = activeItem === 'profile' || activeItem === 'stores' || activeItem === 'products'
     ? <>
         <Link href="/produtos" aria-label="Produtos" aria-current={activeItem === 'products' ? 'page' : undefined} className={activeItem === 'products' ? 'text-[#c8e600]' : 'transition hover:text-[#c8e600]'}><ShoppingBag className="h-6 w-6" /></Link>
@@ -35,7 +40,7 @@ export default function Header({ variant = 'guest', profileHref = '/login', acti
             <Link href="/cadastro" className="rounded-full bg-[#6a38f3] px-6 py-2 text-sm font-semibold hover:bg-purple-700">CADASTRE-SE</Link>
           </> : <>
             <Link href={profileHref} aria-label="Perfil" aria-current={activeItem === 'profile' ? 'page' : undefined} className={activeItem === 'profile' ? 'text-[#c8e600]' : 'hover:text-[#c8e600]'}><User className="h-6 w-6" /></Link>
-            <button type="button" onClick={() => router.push('/login')} aria-label="Sair" className="hover:text-[#c8e600]"><LogOut className="h-6 w-6" /></button>
+            <button type="button" onClick={handleLogout} aria-label="Sair" className="hover:text-[#c8e600]"><LogOut className="h-6 w-6" /></button>
           </>}
         </nav>
       </div>

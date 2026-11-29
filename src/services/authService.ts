@@ -20,12 +20,20 @@ export type AuthenticatedUser = {
     updatedAt: string;
 };
 
+const AUTH_TOKEN_KEY = '@App:token';
+
+export function logoutUser() {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    window.dispatchEvent(new Event('stockio:auth-change'));
+}
+
 export async function loginUser(data: LoginDto) {
     try {
         const response = await api.post('/auth/login', data);
         
         if (typeof window !== 'undefined' && response.data.accessToken) {
-            localStorage.setItem('@App:token', response.data.accessToken);
+            localStorage.setItem(AUTH_TOKEN_KEY, response.data.accessToken);
         }
         return response.data;
     

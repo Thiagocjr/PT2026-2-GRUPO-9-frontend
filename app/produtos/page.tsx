@@ -1,5 +1,5 @@
-import ProdutosStock from '../componentes/produtos/ProdutosStock';
+import PaginaProdutos from '../componentes/produtos/PaginaProdutos';
 
 export default function Page() {
-  return <ProdutosStock />;
+  return <PaginaProdutos />;
 }

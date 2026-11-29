@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentUser, type AuthenticatedUser } from '../services/authService';
 
 export type EstadoSessaoLoja =
@@ -10,23 +10,43 @@ export type EstadoSessaoLoja =
 
 export function useSessaoLoja(ownerId?: number) {
   const [session, setSession] = useState<EstadoSessaoLoja>({ status: 'checking' });
+  const validationId = useRef(0);
 
-  useEffect(() => {
-    let active = true;
+  const validateSession = useCallback(async () => {
+    const currentValidationId = ++validationId.current;
     const token = typeof window === 'undefined' ? null : localStorage.getItem('@App:token');
 
-    Promise.resolve(token)
-      .then((storedToken) => storedToken ? getCurrentUser() : null)
-      .then((user) => {
-        const validUser = user && Number.isInteger(user.id) ? user : null;
-        if (active) {
-          setSession(validUser === null ? { status: 'visitor' } : { status: 'authenticated', userId: validUser.id, user: validUser });
-        }
-      })
-      .catch(() => { if (active) setSession({ status: 'visitor' }); });
+    if (!token) {
+      setSession({ status: 'visitor' });
+      return;
+    }
 
-    return () => { active = false; };
+    setSession({ status: 'checking' });
+    try {
+      const user = await getCurrentUser();
+      const validUser = user && Number.isInteger(user.id) ? user : null;
+      if (currentValidationId === validationId.current) {
+        setSession(validUser ? { status: 'authenticated', userId: validUser.id, user: validUser } : { status: 'visitor' });
+      }
+    } catch {
+      if (currentValidationId === validationId.current) setSession({ status: 'visitor' });
+    }
   }, []);
+
+  useEffect(() => {
+    void validateSession();
+    window.addEventListener('popstate', validateSession);
+    window.addEventListener('pageshow', validateSession);
+    window.addEventListener('storage', validateSession);
+    window.addEventListener('stockio:auth-change', validateSession);
+    return () => {
+      validationId.current += 1;
+      window.removeEventListener('popstate', validateSession);
+      window.removeEventListener('pageshow', validateSession);
+      window.removeEventListener('storage', validateSession);
+      window.removeEventListener('stockio:auth-change', validateSession);
+    };
+  }, [validateSession]);
 
   const authenticated = session.status === 'authenticated';
   return {

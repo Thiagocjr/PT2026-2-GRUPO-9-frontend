@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Search, ShoppingBag, Store, User } from 'lucide-react';
 import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
+import { logoutUser } from '@/src/services/authService';
 import { listarLojas, listarProdutosDaLoja } from '@/src/services/lojasService';
 import type { LojaResumo, ProdutoLoja } from '@/src/types/loja';
 import { normalizarTextoLoja } from '@/src/utils/categoriasLoja';
@@ -140,7 +141,10 @@ export default function CategoriaStock({ categoria, titulo, mascote, filtros, it
     return () => controller.abort();
   }, [carregar]);
 
-  function handleSair() { router.push('/login'); }
+  function handleSair() {
+    logoutUser();
+    router.replace('/login');
+  }
 
   const filtrados = useMemo(() => {
     const termo = normalizarTextoLoja(busca.trim());

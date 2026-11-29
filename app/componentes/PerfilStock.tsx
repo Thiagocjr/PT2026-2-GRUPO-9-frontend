@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { League_Spartan } from 'next/font/google';
@@ -11,8 +12,11 @@ import CardProdutoLoja from './lojas/CardProdutoLoja';
 import CardLojaPerfil from './perfil/CardLojaPerfil';
 import CardComentarioPerfil from './perfil/CardComentarioPerfil';
 import ModalCriarLoja from './perfil/ModalCriarLoja';
+import ModalEditarPerfil from './ModalEditarPerfil';
+import ModalAlterarSenha from './ModalAlterarSenha';
 import { listarProdutosDaLoja } from '@/src/services/lojasService';
 import { listarAvaliacoesDoUsuario, listarComentariosDoUsuario, obterPerfilPublico } from '@/src/services/perfilService';
+import { alterarSenha, atualizarPerfil } from '@/src/services/perfilService';
 import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
 import type { AvaliacaoPerfil, ComentarioPerfil, PerfilPublico } from '@/src/types/perfil';
 import type { LojaPerfil, ProdutoLoja } from '@/src/types/loja';
@@ -41,6 +45,8 @@ export default function PerfilStock({ userId }: { userId: number }) {
   const [reviewsResult, setReviewsResult] = useState<ReviewsResult | null>(null);
   const [commentsResult, setCommentsResult] = useState<CommentsResult | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [productsExpandedFor, setProductsExpandedFor] = useState<number | null>(null);
 
   useEffect(() => {
@@ -97,6 +103,35 @@ export default function PerfilStock({ userId }: { userId: number }) {
   const productsExpanded = productsExpandedFor === userId;
   const displayedProducts = productsExpanded ? products ?? [] : (products ?? []).slice(0, 7);
 
+  function errorMessage(error: unknown, fallback: string) {
+    if (axios.isAxiosError(error)) {
+      const message = error.response?.data?.message;
+      if (Array.isArray(message)) return message.join(' ');
+      if (typeof message === 'string') return message;
+    }
+    return error instanceof Error ? error.message : fallback;
+  }
+
+  async function saveProfile(dados: { nome: string; username: string }) {
+    try {
+      const updated = await atualizarPerfil({ name: dados.nome, username: dados.username });
+      setProfileResult((current) => current?.userId === userId && current.data
+        ? { userId, data: { ...current.data, name: updated.name, username: updated.username, profilePictureUrl: updated.profilePictureUrl } }
+        : current);
+      window.dispatchEvent(new Event('stockio:auth-change'));
+    } catch (error) {
+      throw new Error(errorMessage(error, 'Não foi possível salvar o perfil.'));
+    }
+  }
+
+  async function savePassword(dados: { senhaAtual: string; novaSenha: string; confirmacaoNovaSenha: string }) {
+    try {
+      await alterarSenha({ currentPassword: dados.senhaAtual, newPassword: dados.novaSenha, confirmNewPassword: dados.confirmacaoNovaSenha });
+    } catch (error) {
+      throw new Error(errorMessage(error, 'Não foi possível alterar a senha.'));
+    }
+  }
+
   function handleStoreCreated(store: LojaPerfil) {
     setProfileResult((current) => current?.userId === userId && current.data
       ? { userId, data: { ...current.data, stores: [...current.data.stores, store] } }
@@ -105,10 +140,6 @@ export default function PerfilStock({ userId }: { userId: number }) {
     obterPerfilPublico(userId)
       .then((freshProfile) => setProfileResult({ userId, data: freshProfile }))
       .catch(() => undefined);
-  }
-
-  if (profileError) {
-    return <main className={`${leagueSpartan.className} grid min-h-screen place-items-center bg-[#f6f3e4] px-6 text-center text-black`}><p role="alert">{profileError}</p></main>;
   }
 
   return <>
@@ -131,21 +162,22 @@ export default function PerfilStock({ userId }: { userId: number }) {
       </section>
 
       <div className="mx-auto w-full max-w-[1080px] px-5 pb-7 pt-[76px] sm:px-8 lg:px-0 lg:pt-[74px]">
-        {!profile ? <p role="status" className="min-h-[130px] text-lg text-black/60">Carregando perfil...</p> : <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
           <div className="min-w-0">
-            <h1 className="break-words text-[38px] font-medium leading-none sm:text-[46px] lg:text-[52px]">{profile.name}</h1>
+            {profile ? <h1 className="break-words text-[38px] font-medium leading-none sm:text-[46px] lg:text-[52px]">{profile.name}</h1> : <p role={profileError ? 'alert' : 'status'} className="min-h-[52px] text-lg text-black/60">{profileError ?? 'Carregando perfil...'}</p>}
+            {profile && <>
             <p className="mt-2 flex items-center gap-2 text-xl font-light text-black/60 sm:text-[25px] lg:text-[29px]">
               <AtSign aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />{profile.username}
             </p>
             {ownProfile && session.user?.email && <p className="mt-1 flex items-center gap-2 break-all text-base font-light text-black/60 sm:text-xl lg:text-[25px]">
               <Mail aria-hidden="true" className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />{session.user.email}
             </p>}
+            </>}
           </div>
-          {ownProfile && <button type="button" disabled aria-describedby="editar-perfil-indisponivel" title="Edição de perfil ainda indisponível" className="flex h-11 w-[220px] shrink-0 items-center justify-center rounded-full bg-[#6a38f3] text-lg text-white shadow-[0_3px_4px_rgba(0,0,0,0.25)] disabled:cursor-not-allowed sm:mt-1">
+          {ownProfile && <button type="button" aria-haspopup="dialog" aria-expanded={editProfileOpen || changePasswordOpen} onClick={() => { setChangePasswordOpen(false); setEditProfileOpen(true); }} className="flex h-11 w-[220px] shrink-0 items-center justify-center rounded-full bg-[#6a38f3] text-lg text-white shadow-[0_3px_4px_rgba(0,0,0,0.25)] transition hover:bg-purple-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] sm:mt-1">
             Editar Perfil
           </button>}
-        </div>}
-        {ownProfile && <p id="editar-perfil-indisponivel" className="sr-only">A edição do perfil ainda não está disponível.</p>}
+        </div>
       </div>
 
       {profile && <div className="mx-auto w-full max-w-[1212px] px-5 pb-20 sm:px-8 lg:px-0">
@@ -192,5 +224,9 @@ export default function PerfilStock({ userId }: { userId: number }) {
       </div>}
     </main>
     {ownProfile && <ModalCriarLoja open={modalOpen} onClose={() => setModalOpen(false)} onCreated={handleStoreCreated} />}
+    {ownProfile && session.user && <>
+      <ModalEditarPerfil aberto={editProfileOpen && !changePasswordOpen} onFechar={() => setEditProfileOpen(false)} nomeInicial={profile?.name ?? session.user.name} usernameInicial={profile?.username ?? session.user.username} email={session.user.email} fotoInicial={profile?.profilePictureUrl ?? session.user.profilePictureUrl} onSalvar={saveProfile} onAlterarSenha={() => setChangePasswordOpen(true)} />
+      <ModalAlterarSenha aberto={changePasswordOpen} onFechar={() => { setChangePasswordOpen(false); setEditProfileOpen(false); }} onVoltar={() => setChangePasswordOpen(false)} onSalvar={savePassword} />
+    </>}
   </>;
 }

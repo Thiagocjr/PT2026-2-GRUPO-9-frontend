@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
+import { logoutUser } from '@/src/services/authService';
 import { listarLojas, listarProdutosDaLoja } from '@/src/services/lojasService';
 import type { LojaResumo, ProdutoLoja } from '@/src/types/loja';
 import CardProdutoLoja from './lojas/CardProdutoLoja';
@@ -106,7 +107,8 @@ export default function HomeStock() {
   }, [stores, busca, categoryFilter]);
 
   function handleSair() {
-    router.push('/login');
+    logoutUser();
+    router.replace('/login');
   }
 
   function handleBusca(e: React.FormEvent<HTMLFormElement>) {
