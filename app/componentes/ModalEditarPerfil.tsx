@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import Image from 'next/image';
 import { Camera, UserRound, X } from 'lucide-react';
 
-export type DadosPerfil = { nome: string; username: string };
+export type DadosPerfil = { nome: string; username: string; foto: File | null };
 type Props = {
   aberto: boolean;
   onFechar: () => void;
@@ -20,12 +20,15 @@ const campo = 'w-full rounded-full bg-white px-5 py-3 text-sm text-gray-800 plac
 export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usernameInicial, email, fotoInicial, onSalvar, onAlterarSenha }: Props) {
   const [nome, setNome] = useState(nomeInicial);
   const [username, setUsername] = useState(usernameInicial);
+  const [foto, setFoto] = useState<File | null>(null);
+  const [previewFoto, setPreviewFoto] = useState<string | null>(fotoInicial ?? null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const inputFotoRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!aberto) return;
-    setNome(nomeInicial); setUsername(usernameInicial); setErro('');
+    setNome(nomeInicial); setUsername(usernameInicial); setFoto(null); setPreviewFoto(fotoInicial ?? null); setErro('');
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onFechar(); };
@@ -33,13 +36,39 @@ export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usern
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', onKeyDown); };
   }, [aberto, nomeInicial, usernameInicial, onFechar]);
 
+  useEffect(() => {
+    if (!foto) {
+      setPreviewFoto(fotoInicial ?? null);
+      return;
+    }
+    const previewUrl = URL.createObjectURL(foto);
+    setPreviewFoto(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [foto, fotoInicial]);
+
   if (!aberto) return null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setErro(''); setEnviando(true);
-    try { await onSalvar({ nome, username }); onFechar(); }
+    try { await onSalvar({ nome, username, foto }); onFechar(); }
     catch (error) { setErro(error instanceof Error ? error.message : 'Não foi possível salvar o perfil.'); }
     finally { setEnviando(false); }
+  }
+
+  function escolherFoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErro('Escolha uma imagem JPEG, PNG ou WebP.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErro('A imagem pode ter no máximo 5 MB.');
+      return;
+    }
+    setErro('');
+    setFoto(file);
   }
 
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onFechar(); }}>
@@ -47,8 +76,9 @@ export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usern
       <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-4 top-4 rounded p-1 text-black hover:text-purple-700"><X className="h-7 w-7" strokeWidth={1.5} /></button>
       <h2 id="modal-editar-perfil-titulo" className="text-center text-2xl font-medium text-black">Editar perfil</h2>
       <div className="relative mx-auto mt-5 grid h-24 w-24 place-items-center overflow-hidden rounded-full bg-[#d9d2b8] text-white">
-        {fotoInicial ? <Image src={fotoInicial} alt="Foto atual do perfil" fill unoptimized sizes="96px" className="object-cover" /> : <UserRound aria-hidden="true" className="h-12 w-12" strokeWidth={1.3} />}
-        <span title="Alteração da foto ainda não disponível" className="absolute bottom-0 right-0 grid h-8 w-8 place-items-center rounded-full bg-white text-black shadow"><Camera aria-hidden="true" className="h-4 w-4" /></span>
+        {previewFoto ? <Image src={previewFoto} alt={foto ? 'Prévia da nova foto de perfil' : 'Foto atual do perfil'} fill unoptimized sizes="96px" className="object-cover" /> : <UserRound aria-hidden="true" className="h-12 w-12" strokeWidth={1.3} />}
+        <input ref={inputFotoRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={escolherFoto} className="sr-only" aria-label="Selecionar foto de perfil" />
+        <button type="button" onClick={() => inputFotoRef.current?.click()} disabled={enviando} aria-label={foto ? 'Alterar imagem selecionada' : 'Adicionar ou alterar foto de perfil'} className="absolute bottom-0 right-0 grid h-8 w-8 place-items-center rounded-full bg-white text-black shadow hover:text-purple-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 disabled:opacity-50"><Camera aria-hidden="true" className="h-4 w-4" /></button>
       </div>
       <div className="mt-6 flex flex-col gap-3">
         <label className="sr-only" htmlFor="perfil-edit-nome">Nome</label>

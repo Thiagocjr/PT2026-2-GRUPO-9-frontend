@@ -112,11 +112,14 @@ export default function PerfilStock({ userId }: { userId: number }) {
     return error instanceof Error ? error.message : fallback;
   }
 
-  async function saveProfile(dados: { nome: string; username: string }) {
+  async function saveProfile(dados: { nome: string; username: string; foto: File | null }) {
     try {
-      const updated = await atualizarPerfil({ name: dados.nome, username: dados.username });
+      const updated = await atualizarPerfil({ name: dados.nome, username: dados.username }, dados.foto);
       setProfileResult((current) => current?.userId === userId && current.data
         ? { userId, data: { ...current.data, name: updated.name, username: updated.username, profilePictureUrl: updated.profilePictureUrl } }
+        : current);
+      setReviewsResult((current) => current?.userId === userId
+        ? { ...current, items: current.items.map((review) => ({ ...review, user: { ...review.user, name: updated.name, profilePictureUrl: updated.profilePictureUrl } })) }
         : current);
       window.dispatchEvent(new Event('stockio:auth-change'));
     } catch (error) {

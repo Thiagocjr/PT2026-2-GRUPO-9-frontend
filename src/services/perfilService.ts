@@ -35,8 +35,16 @@ export type PerfilAtualizado = {
   profilePictureUrl: string | null;
 };
 
-export async function atualizarPerfil(dados: AtualizarPerfilDto) {
-  const response = await api.patch('/users/me', dados);
+export async function atualizarPerfil(dados: AtualizarPerfilDto, profileImage?: File | null) {
+  let payload: AtualizarPerfilDto | FormData = dados;
+  if (profileImage) {
+    const formData = new FormData();
+    formData.append('name', dados.name);
+    formData.append('username', dados.username);
+    formData.append('profileImage', profileImage, profileImage.name);
+    payload = formData;
+  }
+  const response = await api.patch('/users/me', payload);
   return response.data as PerfilAtualizado;
 }
 
