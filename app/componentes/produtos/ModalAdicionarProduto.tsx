@@ -1,35 +1,60 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ImagePlus, Minus, Plus, X } from 'lucide-react';
 import { League_Spartan } from 'next/font/google';
+import { criarProduto } from '@/src/services/produtosService';
+import { listarCategoriasDoProduto } from '@/src/services/categoriasService';
+import type { CategoriaLojaOpcao } from '@/src/types/categoria';
+import type { CriarProdutoDto } from '@/src/types/produto';
 
-type Props = { open: boolean; onClose: () => void };
-type Subcategoria = 'Doce' | 'Salgado';
+type Props = {
+  open: boolean;
+  storeId: number;
+  storeCategoryId: number | null;
+  onClose: () => void;
+  onCreated?: () => void;
+};
+type CategoryResult =
+  | { storeCategoryId: number; status: 'ready'; items: CategoriaLojaOpcao[] }
+  | { storeCategoryId: number; status: 'error'; message: string };
 
-const subcategorias: Subcategoria[] = ['Doce', 'Salgado'];
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 const moedaBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const agrupadorBR = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 const simboloMoeda = moedaBRL.formatToParts(0).find((parte) => parte.type === 'currency')?.value ?? 'R$';
+const MAX_PRICE_CENTS = 99_999_999;
 
-function formatarCentavos(centavos: bigint) {
-  const reais = agrupadorBR.format(centavos / 100n);
-  const centavosFormatados = (centavos % 100n).toString().padStart(2, '0');
+function formatarCentavos(centavos: number) {
+  const reais = agrupadorBR.format(Math.floor(centavos / 100));
+  const centavosFormatados = String(centavos % 100).padStart(2, '0');
   return `${simboloMoeda}\u00a0${reais},${centavosFormatados}`;
 }
 
-export default function ModalAdicionarProduto({ open, onClose }: Props) {
+function mensagemErro(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: string | string[] } } }).response;
+    const message = response?.data?.message;
+    if (Array.isArray(message)) return message.join(' ');
+    if (message) return message;
+  }
+  return 'Não foi possível adicionar o produto. Tente novamente.';
+}
+
+export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, onClose, onCreated }: Props) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
-  const [subcategoria, setSubcategoria] = useState<Subcategoria | ''>('');
+  const [categoryId, setCategoryId] = useState<number | ''>('');
+  const [categoryResult, setCategoryResult] = useState<CategoryResult | null>(null);
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const [opcaoAtiva, setOpcaoAtiva] = useState(0);
-  const [precoCentavos, setPrecoCentavos] = useState(0n);
+  const [precoCentavos, setPrecoCentavos] = useState(0);
   const [quantidade, setQuantidade] = useState(0);
   const [quantidadeDigitada, setQuantidadeDigitada] = useState('0');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
@@ -40,22 +65,15 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
     const root = document.createElement('div');
     root.dataset.modalAdicionarProduto = 'true';
     document.body.appendChild(root);
-    setPortalRoot(root);
-    return () => root.remove();
+    const frame = window.requestAnimationFrame(() => setPortalRoot(root));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      root.remove();
+    };
   }, []);
 
   useEffect(() => {
-    if (!open) {
-      setNome('');
-      setDescricao('');
-      setSubcategoria('');
-      setDropdownAberto(false);
-      setOpcaoAtiva(0);
-      setPrecoCentavos(0n);
-      setQuantidade(0);
-      setQuantidadeDigitada('0');
-      return;
-    }
+    if (!open) return;
 
     const focoAnterior = document.activeElement;
     const overflowAnterior = document.body.style.overflow;
@@ -85,6 +103,26 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
   }, [open, portalRoot]);
 
   useEffect(() => {
+    if (!open) return;
+    if (storeCategoryId === null) return;
+    let active = true;
+    listarCategoriasDoProduto(storeCategoryId)
+      .then((items) => {
+        if (!active) return;
+        setCategoryResult({ storeCategoryId, status: 'ready', items });
+        setCategoryId((current) => {
+          if (items.length === 1) return Number(items[0].id);
+          return items.some((item) => Number(item.id) === current) ? current : '';
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setCategoryResult({ storeCategoryId, status: 'error', message: 'Não foi possível carregar as categorias do produto.' });
+      });
+    return () => { active = false; };
+  }, [open, storeCategoryId]);
+
+  useEffect(() => {
     if (!open || !dropdownAberto) return;
     const fecharAoClicarFora = (event: PointerEvent) => {
       if (event.target instanceof Node && !dropdownRef.current?.contains(event.target)) {
@@ -100,8 +138,27 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
     dropdownTriggerRef.current?.focus();
   };
 
-  const selecionarSubcategoria = (opcao: Subcategoria) => {
-    setSubcategoria(opcao);
+  const resetarFormulario = () => {
+    setNome('');
+    setDescricao('');
+    setCategoryId('');
+    setDropdownAberto(false);
+    setOpcaoAtiva(0);
+    setPrecoCentavos(0);
+    setQuantidade(0);
+    setQuantidadeDigitada('0');
+    setSubmitError('');
+    setCategoryResult(null);
+  };
+
+  const fecharModal = () => {
+    if (submitting) return;
+    resetarFormulario();
+    onClose();
+  };
+
+  const selecionarSubcategoria = (opcao: CategoriaLojaOpcao) => {
+    setCategoryId(Number(opcao.id));
     fecharDropdown();
   };
 
@@ -115,7 +172,7 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
     if (event.key === 'Escape') {
       event.preventDefault();
       if (dropdownAberto) fecharDropdown();
-      else onClose();
+      else fecharModal();
       return;
     }
 
@@ -149,28 +206,54 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      const proximo = (indice + delta + subcategorias.length) % subcategorias.length;
+      const proximo = (indice + delta + categorias.length) % categorias.length;
       setOpcaoAtiva(proximo);
       optionRefs.current[proximo]?.focus();
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      const proximo = event.key === 'Home' ? 0 : subcategorias.length - 1;
+      const proximo = event.key === 'Home' ? 0 : categorias.length - 1;
       setOpcaoAtiva(proximo);
       optionRefs.current[proximo]?.focus();
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      selecionarSubcategoria(subcategorias[indice]);
+      selecionarSubcategoria(categorias[indice]);
     }
   };
 
   const mudarPreco = (event: ChangeEvent<HTMLInputElement>) => {
-    const digitos = event.target.value.replace(/\D/g, '');
-    setPrecoCentavos(digitos ? BigInt(digitos) : 0n);
+    const digitos = event.target.value.replace(/\D/g, '').slice(0, 8);
+    const valor = digitos ? Number(digitos) : 0;
+    setPrecoCentavos(Math.min(valor, MAX_PRICE_CENTS));
     window.requestAnimationFrame(() => {
       const input = precoInputRef.current;
       if (input) input.setSelectionRange(input.value.length, input.value.length);
     });
   };
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!nome.trim() || !categoryId || precoCentavos <= 0 || quantidadeDigitada === '' || submitting || storeId < 1) return;
+    setSubmitting(true);
+    setSubmitError('');
+    const data: CriarProdutoDto = {
+      name: nome.trim(),
+      description: descricao.trim() || undefined,
+      price: Number((precoCentavos / 100).toFixed(2)),
+      stock: quantidade,
+      categoryId: Number(categoryId),
+      storeId,
+    };
+    try {
+      await criarProduto(data);
+      resetarFormulario();
+      onClose();
+      onCreated?.();
+    } catch (error: unknown) {
+      setSubmitError(mensagemErro(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const mudarQuantidadeDigitada = (event: ChangeEvent<HTMLInputElement>) => {
     const valor = event.target.value;
@@ -186,12 +269,17 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
     setQuantidadeDigitada(String(proxima));
   };
 
+  const currentCategoryResult = categoryResult?.storeCategoryId === storeCategoryId ? categoryResult : null;
+  const categoryStatus = storeCategoryId === null ? 'loading' : currentCategoryResult?.status ?? 'loading';
+  const categoryError = currentCategoryResult?.status === 'error' ? currentCategoryResult.message : '';
+  const categorias = currentCategoryResult?.status === 'ready' ? currentCategoryResult.items : [];
+
   if (!open || !portalRoot) return null;
 
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) fecharModal(); }}
     >
       <div
         ref={dialogRef}
@@ -202,7 +290,7 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
         onKeyDown={lidarComTecladoDialogo}
         className={`${leagueSpartan.className} relative max-h-[calc(100dvh-24px)] w-full max-w-[560px] overflow-y-auto rounded-[18px] bg-[#f1f1f1] px-5 pb-5 pt-4 text-black shadow-[0_18px_60px_rgba(0,0,0,0.35)] outline-none sm:max-h-[calc(100dvh-48px)] sm:px-[30px] sm:pb-[26px] sm:pt-5`}
       >
-        <button type="button" onClick={onClose} aria-label="Fechar modal" className="absolute right-3 top-2 grid h-8 w-8 place-items-center rounded-full text-black hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[#6a38f3]">
+        <button type="button" onClick={fecharModal} disabled={submitting} aria-label="Fechar modal" className="absolute right-3 top-2 grid h-8 w-8 place-items-center rounded-full text-black hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[#6a38f3] disabled:opacity-40">
           <X aria-hidden="true" size={21} strokeWidth={1.7} />
         </button>
         <h2 id="titulo-modal-produto" className="mb-4 text-center text-lg font-medium sm:mb-5 sm:text-xl">Adicionar Produto</h2>
@@ -220,9 +308,9 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
           </div>
         </div>
 
-        <form onSubmit={(event) => event.preventDefault()} className="space-y-[10px]">
+        <form onSubmit={handleSubmit} className="space-y-[10px]">
           <label htmlFor="nome-produto" className="sr-only">Nome do produto</label>
-          <input id="nome-produto" type="text" value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Nome do produto" className="h-[38px] w-full rounded-full bg-white px-4 text-sm outline-none placeholder:text-[#999] focus-visible:ring-2 focus-visible:ring-[#8a38f5]" />
+          <input id="nome-produto" type="text" required maxLength={120} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Nome do produto" className="h-[38px] w-full rounded-full bg-white px-4 text-sm outline-none placeholder:text-[#999] focus-visible:ring-2 focus-visible:ring-[#8a38f5]" />
 
           <div ref={dropdownRef} className="relative" onBlur={(event) => {
             const proximoFoco = event.relatedTarget;
@@ -239,7 +327,7 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
               onClick={() => {
                 if (dropdownAberto) setDropdownAberto(false);
                 else {
-                  const selecionada = subcategorias.indexOf(subcategoria as Subcategoria);
+                  const selecionada = categorias.findIndex((categoria) => categoria.id === categoryId);
                   abrirDropdown(selecionada >= 0 ? selecionada : 0);
                 }
               }}
@@ -247,25 +335,28 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
                 if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                   event.preventDefault();
                   if (!dropdownAberto) {
-                    const selecionada = subcategorias.indexOf(subcategoria as Subcategoria);
+                    const selecionada = categorias.findIndex((categoria) => categoria.id === categoryId);
                     abrirDropdown(selecionada >= 0 ? selecionada : 0);
                   } else optionRefs.current[opcaoAtiva]?.focus();
                 }
               }}
               className="flex h-[38px] w-full items-center justify-between rounded-full bg-white px-4 text-left text-sm text-[#929292] outline-none focus-visible:ring-2 focus-visible:ring-[#8a38f5]"
             >
-              <span className={subcategoria ? 'text-black' : ''}>{subcategoria || 'Subcategoria'}</span>
+              <span className={categoryId !== '' ? 'text-black' : ''}>{categorias.find((categoria) => categoria.id === categoryId)?.name ?? 'Subcategoria'}</span>
               <ChevronDown aria-hidden="true" size={17} strokeWidth={1.4} className={`transition-transform ${dropdownAberto ? 'rotate-180' : ''}`} />
             </button>
             {dropdownAberto && (
               <div id="opcoes-subcategoria" role="listbox" aria-labelledby="label-subcategoria" className="absolute left-0 right-0 top-[calc(100%+6px)] z-20 rounded-[16px] bg-white px-4 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
-                {subcategorias.map((opcao, indice) => (
+                {categoryStatus === 'loading' && <p role="status" className="py-2 text-sm text-black/60">Carregando categorias...</p>}
+                {categoryStatus === 'error' && <p role="alert" className="py-2 text-sm text-red-700">{categoryError}</p>}
+                {categoryStatus === 'ready' && categorias.length === 0 && <p role="status" className="py-2 text-sm text-black/60">Nenhuma categoria disponível para esta loja.</p>}
+                {categorias.map((opcao, indice) => (
                   <button
-                    key={opcao}
+                    key={opcao.id}
                     ref={(elemento) => { optionRefs.current[indice] = elemento; }}
                     type="button"
                     role="option"
-                    aria-selected={subcategoria === opcao}
+                    aria-selected={categoryId === opcao.id}
                     tabIndex={opcaoAtiva === indice ? 0 : -1}
                     onMouseEnter={() => setOpcaoAtiva(indice)}
                     onClick={() => selecionarSubcategoria(opcao)}
@@ -273,9 +364,9 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
                     className="flex w-full items-center gap-2 py-0.5 text-left text-[17px] leading-tight text-[#7139ff] outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#8a38f5]"
                   >
                     <span aria-hidden="true" className="grid h-[15px] w-[15px] shrink-0 place-items-center rounded-full border border-[#7139ff]">
-                      {subcategoria === opcao && <span className="h-[7px] w-[7px] rounded-full bg-[#7139ff]" />}
+                      {categoryId === opcao.id && <span className="h-[7px] w-[7px] rounded-full bg-[#7139ff]" />}
                     </span>
-                    {opcao}
+                    {opcao.name}
                   </button>
                 ))}
               </div>
@@ -286,7 +377,7 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
           <textarea id="descricao-produto" value={descricao} onChange={(event) => setDescricao(event.target.value)} placeholder="Descrição do produto" rows={3} className="min-h-[74px] w-full resize-y rounded-[12px] bg-white px-4 py-3 text-sm outline-none placeholder:text-[#555] focus-visible:ring-2 focus-visible:ring-[#8a38f5] sm:min-h-[82px]" />
 
           <label htmlFor="preco-produto" className="sr-only">Preço do produto</label>
-          <input ref={precoInputRef} id="preco-produto" type="text" inputMode="numeric" autoComplete="off" value={formatarCentavos(precoCentavos)} onChange={mudarPreco} className="h-[38px] w-full rounded-full bg-white px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#8a38f5]" />
+          <input ref={precoInputRef} id="preco-produto" type="text" inputMode="numeric" autoComplete="off" value={formatarCentavos(precoCentavos)} onChange={mudarPreco} aria-label="Preço do produto" className="h-[38px] w-full rounded-full bg-white px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#8a38f5]" />
 
           <div className="flex items-center justify-center gap-7 py-1 text-[#7139ff]">
             <button type="button" aria-label="Diminuir quantidade" disabled={quantidade === 0} onClick={() => ajustarQuantidade(-1)} className="grid h-10 w-10 place-items-center rounded-full border border-[#7139ff] transition hover:bg-[#7139ff]/10 disabled:cursor-not-allowed disabled:opacity-50"><Minus aria-hidden="true" size={19} strokeWidth={1.7} /></button>
@@ -297,13 +388,7 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
               role="spinbutton"
               inputMode="numeric"
               value={quantidadeDigitada}
-              onChange={(event) => {
-                const valor = event.target.value;
-                if (valor !== '' && !/^\d+$/.test(valor)) return;
-                if (valor.length > 2 || (valor !== '' && Number(valor) > 99)) return;
-                setQuantidadeDigitada(valor);
-                if (valor !== '') setQuantidade(Number(valor));
-              }}
+              onChange={mudarQuantidadeDigitada}
               onBlur={() => {
                 if (quantidadeDigitada === '') {
                   setQuantidade(0);
@@ -318,8 +403,11 @@ export default function ModalAdicionarProduto({ open, onClose }: Props) {
             <button type="button" aria-label="Aumentar quantidade" disabled={quantidade === 99} onClick={() => ajustarQuantidade(1)} className="grid h-10 w-10 place-items-center rounded-full border border-[#7139ff] transition hover:bg-[#7139ff]/10 disabled:cursor-not-allowed disabled:opacity-50"><Plus aria-hidden="true" size={20} strokeWidth={1.7} /></button>
           </div>
 
-          <button type="button" disabled title="Cadastro de produto ainda indisponível" className="mx-auto block h-[34px] w-[min(210px,75%)] rounded-full bg-[#7139ff] text-sm font-medium text-white opacity-90 shadow-sm disabled:cursor-not-allowed">
-            Adicionar<span className="sr-only"> — cadastro de produto ainda indisponível</span>
+          {submitError && <p role="alert" className="text-center text-sm text-red-700">{submitError}</p>}
+          {storeCategoryId === null && <p role="status" className="text-center text-sm text-black/60">Carregando dados da loja...</p>}
+
+          <button type="submit" disabled={!nome.trim() || !categoryId || precoCentavos <= 0 || quantidadeDigitada === '' || categoryStatus !== 'ready' || submitting} className="mx-auto block h-[34px] w-[min(210px,75%)] rounded-full bg-[#7139ff] text-sm font-medium text-white opacity-90 shadow-sm transition hover:bg-[#5f2ee8] disabled:cursor-not-allowed disabled:opacity-50">
+            {submitting ? 'Adicionando...' : 'Adicionar'}
           </button>
         </form>
       </div>

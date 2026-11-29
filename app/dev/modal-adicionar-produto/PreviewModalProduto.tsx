@@ -14,7 +14,7 @@ export default function PreviewModalProduto() {
           Abrir prévia
         </button>
       </div>
-      <ModalAdicionarProduto open={aberto} onClose={() => setAberto(false)} />
+      <ModalAdicionarProduto open={aberto} storeId={1} storeCategoryId={1} onClose={() => setAberto(false)} />
     </main>
   );
 }

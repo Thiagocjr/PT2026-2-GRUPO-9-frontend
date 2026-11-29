@@ -15,6 +15,7 @@ import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
 import type { AvaliacaoLoja, RespostaAvaliacoesLoja } from '@/src/types/avaliacoes';
 import type { LojaPublica, ProdutoLoja } from '@/src/types/loja';
 import ModalAdicionarProduto from '../produtos/ModalAdicionarProduto';
+import ModalEditarLoja from './ModalEditarLoja';
 
 const PAGE_SIZE = 15;
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
@@ -30,7 +31,8 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
   const [ratingsErrorId, setRatingsErrorId] = useState<number | null>(null);
   const [pageState, setPageState] = useState({ storeId: 0, page: 1 });
   const [modalAdicionarAberto, setModalAdicionarAberto] = useState(false);
-  const { authenticated, isOwner } = useSessaoLoja(storeResult?.storeId === storeId ? storeResult.data.ownerId : undefined);
+  const [modalEditarAberto, setModalEditarAberto] = useState(false);
+  const { authenticated, userId, isOwner } = useSessaoLoja(storeResult?.storeId === storeId ? storeResult.data.ownerId : undefined);
 
   useEffect(() => {
     let active = true;
@@ -57,10 +59,20 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
   const visibleProducts = chronologicalProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const average = reviews?.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
 
+  function handleProductCreated() {
+    setProductsErrorId(null);
+    listarProdutosDaLoja(storeId)
+      .then((items) => {
+        setProductsResult({ storeId, data: items });
+        setPageState({ storeId, page: Math.max(1, Math.ceil(items.length / PAGE_SIZE)) });
+      })
+      .catch(() => setProductsErrorId(storeId));
+  }
+
   return (
     <main className={`${leagueSpartan.className} min-h-screen bg-black text-white`}>
-      <Header variant={authenticated ? 'authenticated' : 'guest'} />
-      {store ? <BannerLoja store={store} isOwner={isOwner} showDetails onAddProduct={() => setModalAdicionarAberto(true)} /> : (
+      <Header variant={authenticated ? 'authenticated' : 'guest'} profileHref={userId ? `/perfil/${userId}` : '/login'} />
+      {store ? <BannerLoja store={store} isOwner={isOwner} showDetails onEditStore={() => setModalEditarAberto(true)} onAddProduct={() => setModalAdicionarAberto(true)} /> : (
         <section className="grid h-[360px] place-items-center bg-[#171717] text-white sm:h-[440px] lg:h-[539px]">
           {storeError ? <p role="alert">Não foi possível carregar esta loja.</p> : <p>Carregando loja...</p>}
         </section>
@@ -95,7 +107,7 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
           {productsError ? <p role="alert" className="py-12 text-center">Não foi possível carregar os produtos.</p> : products === null ? <p className="py-12 text-center">Carregando produtos...</p> : bestRatedProducts.length ? (
             <div className="mt-6 overflow-x-auto overflow-y-hidden">
               <div className="flex w-max gap-8 pb-3">
-                {bestRatedProducts.map((product) => <div key={product.id} className="w-[229px] shrink-0"><CardProdutoLoja product={product} /></div>)}
+                {bestRatedProducts.map((product) => <div key={product.id} className="w-[229px] shrink-0"><CardProdutoLoja product={product} storeId={storeId} storeBadge={{ name: store?.name ?? '', imageUrl: store?.stickerUrl || store?.logoUrl || null }} /></div>)}
               </div>
             </div>
           ) : <p className="py-12 text-center">Ainda não há produtos avaliados nesta loja.</p>}
@@ -112,7 +124,7 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
           {productsError ? <p role="alert" className="py-12 text-center">Não foi possível carregar os produtos.</p> : products === null ? <p className="py-12 text-center">Carregando produtos...</p> : chronologicalProducts.length ? (
             <>
               <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-5">
-                {visibleProducts.map((product) => <CardProdutoLoja key={product.id} product={product} />)}
+                {visibleProducts.map((product) => <CardProdutoLoja key={product.id} product={product} storeId={storeId} storeBadge={{ name: store?.name ?? '', imageUrl: store?.stickerUrl || store?.logoUrl || null }} />)}
               </div>
               {pageCount > 1 && (
                 <nav aria-label="Paginação de produtos" className="mt-8 flex items-center justify-center gap-5 text-2xl">
@@ -127,7 +139,8 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
           ) : <p className="py-12 text-center">Esta loja ainda não possui produtos.</p>}
         </div>
       </section>
-      <ModalAdicionarProduto open={modalAdicionarAberto} onClose={() => setModalAdicionarAberto(false)} />
+      <ModalAdicionarProduto open={modalAdicionarAberto} storeId={storeId} storeCategoryId={store?.categoryId ?? null} onClose={() => setModalAdicionarAberto(false)} onCreated={handleProductCreated} />
+      {store && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={store} />}
     </main>
   );
 }

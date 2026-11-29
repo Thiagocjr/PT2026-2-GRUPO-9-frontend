@@ -12,8 +12,8 @@ export default function ControlesProprietario({ onEditStore, onAddProduct }: Pro
         type="button"
         disabled={!onEditStore}
         onClick={onEditStore}
-        aria-label="Editar imagens da loja (funcionalidade futura)"
-        title="Editar imagens da loja — funcionalidade futura"
+        aria-label={onEditStore ? 'Editar loja' : 'Editar imagens da loja (funcionalidade futura)'}
+        title={onEditStore ? 'Editar loja' : 'Editar imagens da loja — funcionalidade futura'}
         className="h-[45px] w-[45px] disabled:cursor-not-allowed disabled:opacity-70"
       >
         <Image src="/avaliacoes/edit-store.svg" alt="" width={45} height={45} />
