@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ImagePlus, Minus, Plus, X } from 'lucide-react';
+import Image from 'next/image';
 import { League_Spartan } from 'next/font/google';
 import { criarProduto } from '@/src/services/produtosService';
 import { listarCategoriasDoProduto } from '@/src/services/categoriasService';
@@ -25,6 +26,11 @@ const moedaBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: '
 const agrupadorBR = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 const simboloMoeda = moedaBRL.formatToParts(0).find((parte) => parte.type === 'currency')?.value ?? 'R$';
 const MAX_PRICE_CENTS = 99_999_999;
+const MAX_IMAGENS = 4;
+const MAX_TAMANHO_IMAGEM = 5 * 1024 * 1024;
+const TIPOS_IMAGEM = ['image/jpeg', 'image/png', 'image/webp'];
+
+type ImagemSelecionada = { id: number; file: File; url: string };
 
 function formatarCentavos(centavos: number) {
   const reais = agrupadorBR.format(Math.floor(centavos / 100));
@@ -55,6 +61,12 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
   const [quantidadeDigitada, setQuantidadeDigitada] = useState('0');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [imagens, setImagens] = useState<ImagemSelecionada[]>([]);
+  const [imagemErro, setImagemErro] = useState('');
+  const imagensRef = useRef<ImagemSelecionada[]>([]);
+  const proximoIdImagem = useRef(0);
+  const inputImagensRef = useRef<HTMLInputElement>(null);
+  const areaImagensRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
@@ -70,6 +82,15 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
       window.cancelAnimationFrame(frame);
       root.remove();
     };
+  }, []);
+
+  // Mantém referência às prévias para revogá-las caso o componente desmonte.
+  useEffect(() => {
+    imagensRef.current = imagens;
+  }, [imagens]);
+
+  useEffect(() => () => {
+    imagensRef.current.forEach((imagem) => URL.revokeObjectURL(imagem.url));
   }, []);
 
   useEffect(() => {
@@ -149,6 +170,61 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
     setQuantidadeDigitada('0');
     setSubmitError('');
     setCategoryResult(null);
+    imagens.forEach((imagem) => URL.revokeObjectURL(imagem.url));
+    setImagens([]);
+    setImagemErro('');
+    if (inputImagensRef.current) inputImagensRef.current.value = '';
+  };
+
+  const abrirSeletorImagens = () => {
+    if (submitting || imagens.length >= MAX_IMAGENS) return;
+    inputImagensRef.current?.click();
+  };
+
+  const selecionarImagens = (event: ChangeEvent<HTMLInputElement>) => {
+    const arquivos = Array.from(event.target.files ?? []);
+    // Limpa o input para permitir selecionar o mesmo arquivo novamente.
+    event.target.value = '';
+    if (arquivos.length === 0 || submitting) return;
+
+    const avisos: string[] = [];
+    const validos = arquivos.filter((arquivo) => {
+      if (!TIPOS_IMAGEM.includes(arquivo.type)) {
+        avisos.push(`"${arquivo.name}" não é JPEG, PNG ou WebP.`);
+        return false;
+      }
+      if (arquivo.size > MAX_TAMANHO_IMAGEM) {
+        avisos.push(`"${arquivo.name}" excede 5 MB.`);
+        return false;
+      }
+      return true;
+    });
+
+    const vagas = MAX_IMAGENS - imagens.length;
+    if (validos.length > vagas) {
+      avisos.push(`Limite de ${MAX_IMAGENS} imagens por produto: ${validos.length - vagas} imagem(ns) não foram adicionadas.`);
+    }
+
+    const novas = validos.slice(0, Math.max(vagas, 0)).map((file) => ({
+      id: proximoIdImagem.current++,
+      file,
+      url: URL.createObjectURL(file),
+    }));
+    if (novas.length > 0) setImagens([...imagens, ...novas]);
+    setImagemErro(avisos.join(' '));
+  };
+
+  const removerImagem = (id: number) => {
+    if (submitting) return;
+    const imagem = imagens.find((item) => item.id === id);
+    if (!imagem) return;
+    URL.revokeObjectURL(imagem.url);
+    setImagens(imagens.filter((item) => item.id !== id));
+    setImagemErro('');
+    // O botão removido deixa de existir: devolve o foco a um espaço livre.
+    window.requestAnimationFrame(() => {
+      areaImagensRef.current?.querySelector<HTMLButtonElement>('[data-adicionar-imagem]')?.focus();
+    });
   };
 
   const fecharModal = () => {
@@ -244,7 +320,7 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
       storeId,
     };
     try {
-      await criarProduto(data);
+      await criarProduto(data, imagens.map((imagem) => imagem.file));
       resetarFormulario();
       onClose();
       onCreated?.();
@@ -274,6 +350,51 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
   const categoryError = currentCategoryResult?.status === 'error' ? currentCategoryResult.message : '';
   const categorias = currentCategoryResult?.status === 'ready' ? currentCategoryResult.items : [];
 
+  const renderEspacoImagem = (indice: number) => {
+    const principal = indice === 0;
+    const altura = principal ? 'h-[100px] sm:h-[104px] rounded-[10px]' : 'h-[78px] sm:h-[84px] rounded-[9px]';
+    const imagem = imagens[indice];
+
+    if (imagem) {
+      return (
+        <figure className={`relative overflow-hidden border-2 border-[#9b6aff] bg-white ${altura}`}>
+          <Image src={imagem.url} alt={`Prévia da imagem ${indice + 1}${principal ? ' (principal)' : ''}: ${imagem.file.name}`} fill unoptimized sizes={principal ? '500px' : '160px'} className="object-contain p-1" />
+          <figcaption title={imagem.file.name} className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-2 py-0.5 text-[10px] leading-tight text-white">{imagem.file.name}</figcaption>
+          <button
+            type="button"
+            onClick={() => removerImagem(imagem.id)}
+            disabled={submitting}
+            aria-label={`Remover imagem ${imagem.file.name}`}
+            className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-black shadow hover:bg-white focus-visible:outline-2 focus-visible:outline-[#6a38f3] disabled:opacity-40"
+          >
+            <X aria-hidden="true" size={14} strokeWidth={2} />
+          </button>
+        </figure>
+      );
+    }
+
+    // Apenas o primeiro espaço livre é acionável; os demais são indicativos.
+    if (indice !== imagens.length) {
+      return <div aria-hidden="true" className={`grid place-items-center border-2 border-dashed border-[#9b6aff] text-[#6a38f3] ${altura}`}><ImagePlus size={24} strokeWidth={1.8} /></div>;
+    }
+
+    return (
+      <button
+        type="button"
+        data-adicionar-imagem
+        onClick={abrirSeletorImagens}
+        disabled={submitting}
+        aria-label={`Adicionar imagens do produto (${imagens.length} de ${MAX_IMAGENS} selecionadas)`}
+        className={`grid w-full place-items-center border-2 border-dashed border-[#9b6aff] text-center text-[#6a38f3] transition hover:bg-[#9b6aff]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] disabled:cursor-not-allowed disabled:opacity-50 ${altura}`}
+      >
+        <span className="flex flex-col items-center gap-1">
+          <ImagePlus aria-hidden="true" size={principal ? 27 : 24} strokeWidth={1.8} />
+          {principal && <span className="text-[12px] leading-none">Anexe as fotos do seu produto</span>}
+        </span>
+      </button>
+    );
+  };
+
   if (!open || !portalRoot) return null;
 
   return createPortal(
@@ -295,17 +416,27 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
         </button>
         <h2 id="titulo-modal-produto" className="mb-4 text-center text-lg font-medium sm:mb-5 sm:text-xl">Adicionar Produto</h2>
 
-        <div className="mb-3" role="group" aria-label="Imagens do produto. Inclusão de imagens indisponível nesta etapa.">
-          <div className="grid h-[100px] place-items-center rounded-[10px] border-2 border-dashed border-[#9b6aff] text-center text-[#6a38f3] sm:h-[104px]">
-            <div className="flex flex-col items-center gap-1">
-              <ImagePlus aria-hidden="true" size={27} strokeWidth={1.8} />
-              <span className="text-[12px] leading-none">Anexe as fotos do seu produto</span>
-            </div>
-          </div>
-          <p className="sr-only">A inclusão de imagens ainda não está disponível.</p>
+        <div ref={areaImagensRef} className="mb-3" role="group" aria-labelledby="label-imagens-produto" aria-describedby="dica-imagens-produto">
+          <span id="label-imagens-produto" className="sr-only">Imagens do produto</span>
+          <p id="dica-imagens-produto" className="sr-only">Opcional. Até {MAX_IMAGENS} imagens JPEG, PNG ou WebP de até 5 MB cada. A primeira imagem será a principal.</p>
+          <input
+            ref={inputImagensRef}
+            id="imagens-produto"
+            type="file"
+            accept={TIPOS_IMAGEM.join(',')}
+            multiple
+            tabIndex={-1}
+            aria-hidden="true"
+            disabled={submitting}
+            onChange={selecionarImagens}
+            className="sr-only"
+          />
+          {renderEspacoImagem(0)}
           <div className="mt-2 grid grid-cols-3 gap-2">
-            {[0, 1, 2].map((item) => <div key={item} aria-hidden="true" className="grid h-[78px] place-items-center rounded-[9px] border-2 border-dashed border-[#9b6aff] text-[#6a38f3] sm:h-[84px]"><ImagePlus size={24} strokeWidth={1.8} /></div>)}
+            {[1, 2, 3].map((indice) => <div key={indice}>{renderEspacoImagem(indice)}</div>)}
           </div>
+          <p role="status" className="sr-only">{imagens.length === 0 ? 'Nenhuma imagem selecionada.' : `${imagens.length} de ${MAX_IMAGENS} imagens selecionadas.`}</p>
+          {imagemErro && <p role="alert" className="mt-2 text-center text-xs text-red-700">{imagemErro}</p>}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-[10px]">
