@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { League_Spartan } from 'next/font/google';
 import { listarCategoriasPrincipais } from '@/src/services/categoriasService';
+import { editarLoja } from '@/src/services/lojasService';
+import type { LojaPerfil } from '@/src/types/loja';
+import CamposImagemLoja, { type ImagensLojaSelecionadas } from './CamposImagemLoja';
 import type { CategoriaLojaOpcao } from '@/src/types/categoria';
 
 type LojaEditavel = {
@@ -12,6 +15,9 @@ type LojaEditavel = {
   name: string;
   categoryId: number | null;
   categoryName: string;
+  stickerUrl?: string | null;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
 };
 
 type Props = {
@@ -19,17 +25,39 @@ type Props = {
   onClose: () => void;
   store: LojaEditavel;
   categoryOptions?: CategoriaLojaOpcao[];
+  onUpdated?: (store: LojaPerfil) => void;
 };
+
+const imagensVazias: ImagensLojaSelecionadas = { profileImage: null, logoImage: null, bannerImage: null };
+
+function mensagemErro(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
+    const message = response?.data?.message;
+    if (Array.isArray(message)) return message.join(' ');
+    if (message) return message;
+    if (response?.status) return `O servidor respondeu com erro HTTP ${response.status} ao salvar a loja.`;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (message === 'Network Error') return 'Não foi possível alcançar a API em http://localhost:3001. Verifique se o backend está rodando e foi reiniciado com a rota PATCH /stores/:storeId.';
+    if (typeof message === 'string' && message.trim()) return `Falha ao salvar a loja: ${message}`;
+  }
+  return 'Não foi possível salvar as alterações da loja. Tente novamente.';
+}
 
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 
-export default function ModalEditarLoja({ open, onClose, store, categoryOptions }: Props) {
+export default function ModalEditarLoja({ open, onClose, store, categoryOptions, onUpdated }: Props) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [nome, setNome] = useState(store.name);
   const [categoriaId, setCategoriaId] = useState<number | string | null>(store.categoryId);
   const [categorias, setCategorias] = useState<CategoriaLojaOpcao[]>(categoryOptions ?? []);
   const [carregandoCategorias, setCarregandoCategorias] = useState(false);
   const [erroCategorias, setErroCategorias] = useState(false);
+  const [images, setImages] = useState<ImagensLojaSelecionadas>(imagensVazias);
+  const [salvando, setSalvando] = useState(false);
+  const [erroSalvamento, setErroSalvamento] = useState('');
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const [opcaoAtiva, setOpcaoAtiva] = useState(0);
 
@@ -52,6 +80,8 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
       setCategoriaId(store.categoryId);
       setDropdownAberto(false);
       setOpcaoAtiva(0);
+      setImages(imagensVazias);
+      setErroSalvamento('');
       return;
     }
 
@@ -59,6 +89,8 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
     setCategoriaId(store.categoryId);
     setDropdownAberto(false);
     setOpcaoAtiva(0);
+    setImages(imagensVazias);
+    setErroSalvamento('');
   }, [open, store.id, store.name, store.categoryId]);
 
   useEffect(() => {
@@ -123,6 +155,44 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
   const categoriaSelecionada = categorias.find((categoria) => categoria.id === categoriaId);
   const nomeCategoria = categoriaSelecionada?.name ?? store.categoryName;
 
+  function close() {
+    if (salvando) return;
+    setNome(store.name);
+    setCategoriaId(store.categoryId);
+    setImages(imagensVazias);
+    setErroSalvamento('');
+    setDropdownAberto(false);
+    onClose();
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (salvando) return;
+    if (!store.id) {
+      setErroSalvamento('Abra uma loja existente para salvar as alterações.');
+      return;
+    }
+    if (!nome.trim()) {
+      setErroSalvamento('Informe o nome da loja.');
+      return;
+    }
+    setSalvando(true);
+    setErroSalvamento('');
+    try {
+      const updated = await editarLoja(store.id, {
+        name: nome.trim(),
+        ...(categoriaId !== null && categoriaId !== '' ? { categoryId: Number(categoriaId) } : {}),
+      }, images);
+      onUpdated?.(updated);
+      setImages(imagensVazias);
+      onClose();
+    } catch (error) {
+      setErroSalvamento(mensagemErro(error));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   const fecharDropdown = () => {
     setDropdownAberto(false);
     dropdownTriggerRef.current?.focus();
@@ -165,7 +235,7 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
     if (event.key === 'Escape') {
       event.preventDefault();
       if (dropdownAberto) fecharDropdown();
-      else onClose();
+      else close();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -192,14 +262,8 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
 
   if (!open || !portalRoot) return null;
 
-  const areasImagem = [
-    { label: 'Anexe a foto de perfil de sua loja', icon: '/lojas/modal-editar/icone-upload.svg' },
-    { label: 'Anexe a logo em SVG de sua loja', icon: '/lojas/modal-editar/icone-upload.svg' },
-    { label: 'Anexe o banner de sua loja', icon: '/lojas/modal-editar/icone-banner.svg' },
-  ];
-
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -209,13 +273,13 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
         onKeyDown={lidarComTecladoDialogo}
         className={`${leagueSpartan.className} relative max-h-[calc(100dvh-24px)] w-full max-w-[1020px] overflow-y-auto rounded-[22px] bg-[#ededed] pb-8 pt-8 text-black shadow-[0_18px_60px_rgba(0,0,0,0.35)] outline-none sm:max-h-[calc(100dvh-48px)] sm:rounded-[29px] sm:pb-[55px] sm:pt-[35px]`}
       >
-        <button type="button" onClick={onClose} aria-label="Fechar modal" className="absolute right-4 top-3 z-10 grid h-9 w-9 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-[#6a38f3] sm:right-[30px] sm:top-[22px] sm:h-10 sm:w-10">
+        <button type="button" onClick={close} disabled={salvando} aria-label="Fechar modal" className="absolute right-4 top-3 z-10 grid h-9 w-9 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-[#6a38f3] disabled:opacity-50 sm:right-[30px] sm:top-[22px] sm:h-10 sm:w-10">
           <Image src="/lojas/modal-editar/fechar-modal.png" alt="" aria-hidden="true" width={32} height={32} />
         </button>
 
         <h2 id="titulo-modal-editar-loja" className="mb-5 text-center text-[34px] font-normal leading-tight sm:mb-[20px] sm:text-[52px]">Editar loja</h2>
 
-        <div className="mx-auto w-[88%] sm:w-[81%]">
+        <form onSubmit={handleSave} className="mx-auto w-[88%] sm:w-[81%]">
           <label htmlFor="editar-nome-loja" className="sr-only">Nome da loja</label>
           <input id="editar-nome-loja" type="text" value={nome} onChange={(event) => setNome(event.target.value)} className="h-[52px] w-full rounded-full bg-white px-6 text-[18px] font-light outline-none focus-visible:ring-2 focus-visible:ring-[#6a38f3] sm:h-[64px] sm:px-[34px] sm:text-[25px]" />
 
@@ -285,27 +349,25 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions 
             )}
           </div>
 
-          <div className="mt-5 flex flex-col gap-4 sm:mt-[29px] sm:gap-[23px]">
-            {areasImagem.map((area) => (
-              <div key={area.label} role="img" aria-label={`${area.label}. Inclusão de imagens indisponível nesta etapa.`} className="relative w-full">
-                <img src="/lojas/modal-editar/contorno-area-upload.svg" alt="" aria-hidden="true" className="block h-auto w-full" />
-                <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center sm:gap-[10px]">
-                  <img src={area.icon} alt="" className="block h-auto w-[clamp(26px,4.5vw,46px)] max-w-none" />
-                  <span className="text-[12px] font-light sm:text-[20px]">{area.label}</span>
-                </div>
-              </div>
-            ))}
+          <div className="mt-5 sm:mt-[29px]">
+            <CamposImagemLoja
+              values={images}
+              existingUrls={{ profileImage: store.stickerUrl, logoImage: store.logoUrl, bannerImage: store.bannerUrl }}
+              onChange={(key, file) => setImages((current) => ({ ...current, [key]: file }))}
+              disabled={salvando}
+            />
           </div>
 
           <button type="button" disabled title="Exclusão ainda indisponível" aria-describedby="aviso-acoes-indisponiveis" className="mt-7 h-[54px] w-full rounded-full bg-[#ff0000] text-[20px] font-normal text-white disabled:cursor-not-allowed sm:mt-[50px] sm:h-[65px] sm:text-[25px]">
             DELETAR
           </button>
 
-          <button type="button" disabled title="Salvamento ainda indisponível" aria-describedby="aviso-acoes-indisponiveis" className="mx-auto mt-8 block h-[46px] w-[min(373px,70%)] rounded-full bg-[#6a38f3] text-[20px] font-normal text-white shadow-[0_4px_4px_rgba(0,0,0,0.25)] disabled:cursor-not-allowed sm:mt-[50px] sm:h-[53px] sm:text-[25px]">
-            Salvar
+          {erroSalvamento && <p role="alert" className="mt-5 text-center text-sm text-red-700">{erroSalvamento}</p>}
+          <button type="submit" disabled={salvando || !store.id} title={!store.id ? 'A edição exige uma loja salva' : undefined} className="mx-auto mt-8 block h-[46px] w-[min(373px,70%)] rounded-full bg-[#6a38f3] text-[20px] font-normal text-white shadow-[0_4px_4px_rgba(0,0,0,0.25)] transition hover:bg-[#5928df] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] disabled:cursor-not-allowed disabled:opacity-50 sm:mt-[50px] sm:h-[53px] sm:text-[25px]">
+            {salvando ? 'Salvando...' : 'Salvar'}
           </button>
-          <p id="aviso-acoes-indisponiveis" className="sr-only">Salvar e deletar estão indisponíveis nesta etapa.</p>
-        </div>
+          <p id="aviso-acoes-indisponiveis" className="sr-only">Deletar ainda está indisponível.</p>
+        </form>
       </div>
     </div>,
     portalRoot,

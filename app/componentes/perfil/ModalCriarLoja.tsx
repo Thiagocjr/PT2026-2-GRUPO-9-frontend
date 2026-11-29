@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import Image from 'next/image';
 import { League_Spartan } from 'next/font/google';
 import { ChevronDown, X } from 'lucide-react';
 import { criarLoja } from '@/src/services/lojasService';
 import { listarCategoriasPrincipais } from '@/src/services/categoriasService';
+import CamposImagemLoja, { type ImagensLojaSelecionadas } from '@/app/componentes/lojas/CamposImagemLoja';
 import type { CategoriaLojaOpcao } from '@/src/types/categoria';
 import type { LojaPerfil } from '@/src/types/loja';
 
@@ -18,11 +18,7 @@ type Props = {
 type CategoryResult = { status: 'idle' } | { status: 'ready'; items: CategoriaLojaOpcao[] } | { status: 'error' };
 
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
-const imageAreas = [
-  { label: 'Anexe a foto de perfil de sua loja', icon: '/lojas/modal-editar/icone-upload.svg' },
-  { label: 'Anexe a logo em SVG de sua loja', icon: '/lojas/modal-editar/icone-upload.svg' },
-  { label: 'Anexe o banner de sua loja', icon: '/lojas/modal-editar/icone-banner.svg' },
-];
+const imagensVazias: ImagensLojaSelecionadas = { profileImage: null, logoImage: null, bannerImage: null };
 
 function errorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'response' in error) {
@@ -40,6 +36,7 @@ export default function ModalCriarLoja({ open, onClose, onCreated }: Props) {
   const [categoryResult, setCategoryResult] = useState<CategoryResult>({ status: 'idle' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [images, setImages] = useState<ImagensLojaSelecionadas>(imagensVazias);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -100,6 +97,7 @@ export default function ModalCriarLoja({ open, onClose, onCreated }: Props) {
     setDropdownOpen(false);
     setActiveOption(0);
     setError('');
+    setImages(imagensVazias);
     onClose();
   }
 
@@ -182,10 +180,11 @@ export default function ModalCriarLoja({ open, onClose, onCreated }: Props) {
     setSubmitting(true);
     setError('');
     try {
-      const store = await criarLoja({ name: name.trim(), categoryId: Number(categoryId) });
+      const store = await criarLoja({ name: name.trim(), categoryId: Number(categoryId) }, images);
       onCreated(store);
       setName('');
       setCategoryId('');
+      setImages(imagensVazias);
       setDropdownOpen(false);
       onClose();
     } catch (submissionError) {
@@ -280,14 +279,8 @@ export default function ModalCriarLoja({ open, onClose, onCreated }: Props) {
             </div>}
           </div>
 
-          <div className="mt-3 flex flex-col gap-3">
-            {imageAreas.map((area) => (
-              <div key={area.label} role="img" aria-label={`${area.label}. O cadastro de imagens ainda não está disponível.`} className="relative flex min-h-[88px] flex-col items-center justify-center gap-2 px-4 py-3 text-center sm:min-h-[108px]">
-                <Image src="/lojas/modal-editar/contorno-area-upload.svg" alt="" aria-hidden="true" width={828} height={179} className="absolute inset-0 -z-0 h-full w-full" />
-                <Image src={area.icon} alt="" aria-hidden="true" width={46} height={58} className="relative z-10 h-[34px] w-auto" />
-                <span className="relative z-10 text-xs font-light sm:text-[14px]">{area.label}</span>
-              </div>
-            ))}
+          <div className="mt-3">
+            <CamposImagemLoja values={images} onChange={(key, file) => setImages((current) => ({ ...current, [key]: file }))} disabled={submitting} />
           </div>
 
           {error && <p role="alert" className="mt-3 text-center text-sm text-red-700">{error}</p>}
