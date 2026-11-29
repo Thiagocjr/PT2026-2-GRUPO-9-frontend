@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { api } from './api';
 
 export interface LoginDto {
@@ -9,19 +10,35 @@ export interface ForgotPasswordDto {
     email: string;
 }
 
+export type AuthenticatedUser = {
+    id: number;
+    username: string;
+    name: string;
+    email: string;
+    profilePictureUrl: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+
 export async function loginUser(data: LoginDto) {
     try {
         const response = await api.post('/auth/login', data);
         
-        if (response.data.acessToken) {
-            localStorage.setItem('@App:token', response.data.acessToken);
+        if (typeof window !== 'undefined' && response.data.accessToken) {
+            localStorage.setItem('@App:token', response.data.accessToken);
         }
         return response.data;
     
     }
-    catch (error: any) {
-        throw error.response?.data || {message: 'Email ou senha incorretos'};
+    catch (error: unknown) {
+        if (axios.isAxiosError(error)) throw error.response?.data || {message: 'Email ou senha incorretos'};
+        throw {message: 'Email ou senha incorretos'};
     }
+}
+
+export async function getCurrentUser(): Promise<AuthenticatedUser> {
+    const response = await api.get<AuthenticatedUser>('/users/me');
+    return response.data;
 }
 
 export async function requestForgotPassword(data: ForgotPasswordDto) {
@@ -29,8 +46,9 @@ export async function requestForgotPassword(data: ForgotPasswordDto) {
     const response = await api.post('/auth/forgot-password', data);
     return response.data;
   } 
-    catch (error: any) {
-    throw error.response?.data || { message: 'Erro ao solicitar recuperação de senha' };
+    catch (error: unknown) {
+    if (axios.isAxiosError(error)) throw error.response?.data || { message: 'Erro ao solicitar recuperação de senha' };
+    throw { message: 'Erro ao solicitar recuperação de senha' };
   }
 }
 
@@ -46,7 +64,8 @@ export async function registerUser(data: RegisterDto) {
     try {
         const response = await api.post('/auth/register', data);
         return response.data;
-    } catch (error: any) {
-        throw error.response?.data || { message: 'Erro ao registrar usuário' };
+    } catch (error: unknown) {
+        if (axios.isAxiosError(error)) throw error.response?.data || { message: 'Erro ao registrar usuário' };
+        throw { message: 'Erro ao registrar usuário' };
     }
 }

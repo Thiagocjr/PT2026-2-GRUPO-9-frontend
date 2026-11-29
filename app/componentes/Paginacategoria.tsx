@@ -4,10 +4,8 @@ import { getCategoria } from '../dados/categorias';
 
 export default function PaginaCategoria({
   slug,
-  logado = false,
 }: {
   slug: string;
-  logado?: boolean;
 }) {
   const categoria = getCategoria(slug);
 
@@ -15,12 +13,11 @@ export default function PaginaCategoria({
 
   return (
     <CategoriaStock
-      key={`${logado}-${categoria.slug}`}
+      key={categoria.slug}
+      categoria={categoria.nome}
       titulo={categoria.titulo}
       mascote={categoria.mascote}
       filtros={categoria.filtros}
-      produtos={categoria.produtos}
-      logado={logado}
     />
   );
 }

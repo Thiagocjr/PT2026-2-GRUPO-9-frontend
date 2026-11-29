@@ -25,7 +25,7 @@ export default function Login() {
         password: senha,
       })
 
-      router.push('/telaInicialLogado');
+      router.push('/home');
 
     } catch (error:any) {
       setErrorMessage(error.message || 'Erro ao fazer login. Por favor, tente novamente.');
