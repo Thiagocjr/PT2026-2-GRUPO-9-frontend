@@ -13,7 +13,7 @@ import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
 import ModalAdicionarProduto from '../produtos/ModalAdicionarProduto';
 import ModalEditarLoja from '../lojas/ModalEditarLoja';
 import { obterLoja } from '@/src/services/lojasService';
-import type { LojaPublica } from '@/src/types/loja';
+import type { LojaPerfil, LojaPublica } from '@/src/types/loja';
 import ModalAvaliacaoLoja from './ModalAvaliacaoLoja';
 
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
@@ -43,6 +43,16 @@ export default function AvaliacoesLoja({ storeId }: { storeId: number }) {
   const reviews = data?.ratings;
   const { authenticated, userId, isOwner } = useSessaoLoja(editStore?.ownerId ?? store?.ownerId);
   const average = reviews?.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
+
+  function handleStoreUpdated(updated: LojaPerfil) {
+    setStoreResult((current) => current?.storeId === storeId
+      ? { storeId, data: { ...current.data, ...updated } }
+      : current);
+    setResult((current) => current?.storeId === storeId
+      ? { storeId, data: { ...current.data, store: { ...current.data.store, name: updated.name, bannerUrl: updated.bannerUrl } } }
+      : current);
+  }
+
   return <main className={`${leagueSpartan.className} min-h-screen bg-black text-white`}>
     <Header variant={authenticated ? 'authenticated' : 'guest'} profileHref={userId ? `/perfil/${userId}` : '/login'} />
     {store ? <BannerLoja store={store} isOwner={isOwner} onEditStore={editStore ? () => setModalEditarAberto(true) : undefined} onAddProduct={() => setModalAdicionarAberto(true)} /> : <section className="h-[539px] bg-[#171717]" />}
@@ -58,7 +68,7 @@ export default function AvaliacoesLoja({ storeId }: { storeId: number }) {
       </div>
     </section>
     <ModalAdicionarProduto open={modalAdicionarAberto} storeId={storeId} storeCategoryId={editStore?.categoryId ?? null} onClose={() => setModalAdicionarAberto(false)} />
-    {editStore && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={editStore} />}
+    {editStore && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={editStore} onUpdated={handleStoreUpdated} />}
     {reviewStore && <ModalAvaliacaoLoja
       open={modalReviewOpen}
       storeId={storeId}

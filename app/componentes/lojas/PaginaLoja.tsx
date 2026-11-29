@@ -13,7 +13,7 @@ import { listarAvaliacoesLoja } from '@/src/services/avaliacoesService';
 import { listarProdutosDaLoja, obterLoja } from '@/src/services/lojasService';
 import { useSessaoLoja } from '@/src/hooks/useSessaoLoja';
 import type { AvaliacaoLoja, RespostaAvaliacoesLoja } from '@/src/types/avaliacoes';
-import type { LojaPublica, ProdutoLoja } from '@/src/types/loja';
+import type { LojaPerfil, LojaPublica, ProdutoLoja } from '@/src/types/loja';
 import ModalAdicionarProduto from '../produtos/ModalAdicionarProduto';
 import ModalEditarLoja from './ModalEditarLoja';
 
@@ -67,6 +67,12 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
         setPageState({ storeId, page: Math.max(1, Math.ceil(items.length / PAGE_SIZE)) });
       })
       .catch(() => setProductsErrorId(storeId));
+  }
+
+  function handleStoreUpdated(updated: LojaPerfil) {
+    setStoreResult((current) => current?.storeId === storeId
+      ? { storeId, data: { ...current.data, ...updated } }
+      : current);
   }
 
   return (
@@ -140,7 +146,7 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
         </div>
       </section>
       <ModalAdicionarProduto open={modalAdicionarAberto} storeId={storeId} storeCategoryId={store?.categoryId ?? null} onClose={() => setModalAdicionarAberto(false)} onCreated={handleProductCreated} />
-      {store && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={store} />}
+      {store && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={store} onUpdated={handleStoreUpdated} />}
     </main>
   );
 }

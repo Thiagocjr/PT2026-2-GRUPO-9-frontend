@@ -373,18 +373,13 @@ export default function ModalAdicionarProduto({ open, storeId, storeCategoryId, 
       );
     }
 
-    // Apenas o primeiro espaço livre é acionável; os demais são indicativos.
-    if (indice !== imagens.length) {
-      return <div aria-hidden="true" className={`grid place-items-center border-2 border-dashed border-[#9b6aff] text-[#6a38f3] ${altura}`}><ImagePlus size={24} strokeWidth={1.8} /></div>;
-    }
-
     return (
       <button
         type="button"
         data-adicionar-imagem
         onClick={abrirSeletorImagens}
-        disabled={submitting}
-        aria-label={`Adicionar imagens do produto (${imagens.length} de ${MAX_IMAGENS} selecionadas)`}
+        disabled={submitting || imagens.length >= MAX_IMAGENS}
+        aria-label={`Adicionar imagem ${indice + 1} do produto (${imagens.length} de ${MAX_IMAGENS} selecionadas)`}
         className={`grid w-full place-items-center border-2 border-dashed border-[#9b6aff] text-center text-[#6a38f3] transition hover:bg-[#9b6aff]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] disabled:cursor-not-allowed disabled:opacity-50 ${altura}`}
       >
         <span className="flex flex-col items-center gap-1">

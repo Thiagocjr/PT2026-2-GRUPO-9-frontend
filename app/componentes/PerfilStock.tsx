@@ -101,6 +101,10 @@ export default function PerfilStock({ userId }: { userId: number }) {
     setProfileResult((current) => current?.userId === userId && current.data
       ? { userId, data: { ...current.data, stores: [...current.data.stores, store] } }
       : current);
+
+    obterPerfilPublico(userId)
+      .then((freshProfile) => setProfileResult({ userId, data: freshProfile }))
+      .catch(() => undefined);
   }
 
   if (profileError) {
