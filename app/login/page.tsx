@@ -104,7 +104,7 @@ export default function Login() {
             </div>
             <div className="flex justify-center">
               <Link
-                href="/recuperar-senha"
+                href="/esqueci-senha"
                 className="text-sm text-white hover:underline"
               >
                 Esqueceu sua senha?

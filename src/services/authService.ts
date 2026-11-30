@@ -60,6 +60,21 @@ export async function requestForgotPassword(data: ForgotPasswordDto) {
   }
 }
 
+export interface ResetPasswordDto {
+    token: string;
+    newPassword: string;
+}
+
+export async function resetPassword(data: ResetPasswordDto) {
+  try {
+    const response = await api.post('/auth/reset-password', data);
+    return response.data;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error)) throw error.response?.data || { message: 'Erro ao redefinir a senha' };
+    throw { message: 'Erro ao redefinir a senha' };
+  }
+}
+
 export interface RegisterDto {
     name: string;
     username: string;
