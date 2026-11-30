@@ -19,6 +19,7 @@ export async function listarComentariosDoUsuario(userId: number): Promise<Coment
 export type AtualizarPerfilDto = {
   name: string;
   username: string;
+  email?: string;
 };
 
 export type AlterarSenhaDto = {
@@ -41,6 +42,7 @@ export async function atualizarPerfil(dados: AtualizarPerfilDto, profileImage?: 
     const formData = new FormData();
     formData.append('name', dados.name);
     formData.append('username', dados.username);
+    if (dados.email !== undefined) formData.append('email', dados.email);
     formData.append('profileImage', profileImage, profileImage.name);
     payload = formData;
   }

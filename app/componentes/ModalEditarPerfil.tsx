@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import Image from 'next/image';
 import { Camera, UserRound, X } from 'lucide-react';
 
-export type DadosPerfil = { nome: string; username: string; foto: File | null };
+export type DadosPerfil = { nome: string; username: string; email: string; foto: File | null };
 type Props = {
   aberto: boolean;
   onFechar: () => void;
@@ -20,6 +20,7 @@ const campo = 'w-full rounded-full bg-white px-5 py-3 text-sm text-gray-800 plac
 export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usernameInicial, email, fotoInicial, onSalvar, onAlterarSenha }: Props) {
   const [nome, setNome] = useState(nomeInicial);
   const [username, setUsername] = useState(usernameInicial);
+  const [emailAtual, setEmailAtual] = useState(email);
   const [foto, setFoto] = useState<File | null>(null);
   const [previewFoto, setPreviewFoto] = useState<string | null>(fotoInicial ?? null);
   const [erro, setErro] = useState('');
@@ -28,13 +29,13 @@ export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usern
 
   useEffect(() => {
     if (!aberto) return;
-    setNome(nomeInicial); setUsername(usernameInicial); setFoto(null); setPreviewFoto(fotoInicial ?? null); setErro('');
+    setNome(nomeInicial); setUsername(usernameInicial); setEmailAtual(email); setFoto(null); setPreviewFoto(fotoInicial ?? null); setErro('');
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onFechar(); };
     document.addEventListener('keydown', onKeyDown);
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', onKeyDown); };
-  }, [aberto, nomeInicial, usernameInicial, onFechar]);
+  }, [aberto, nomeInicial, usernameInicial, email, onFechar]);
 
   useEffect(() => {
     if (!foto) {
@@ -50,7 +51,7 @@ export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usern
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setErro(''); setEnviando(true);
-    try { await onSalvar({ nome, username, foto }); onFechar(); }
+    try { await onSalvar({ nome, username, email: emailAtual.trim().toLowerCase(), foto }); onFechar(); }
     catch (error) { setErro(error instanceof Error ? error.message : 'Não foi possível salvar o perfil.'); }
     finally { setEnviando(false); }
   }
@@ -85,9 +86,9 @@ export default function ModalEditarPerfil({ aberto, onFechar, nomeInicial, usern
         <input id="perfil-edit-nome" className={campo} value={nome} onChange={(event) => setNome(event.target.value)} placeholder="Nome" minLength={2} maxLength={100} required />
         <label className="sr-only" htmlFor="perfil-edit-username">Username</label>
         <input id="perfil-edit-username" className={campo} value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Username" pattern="[a-zA-Z0-9_-]{3,30}" title="Use de 3 a 30 caracteres: letras, números, hífen ou underline." required />
-        <label className="sr-only" htmlFor="perfil-edit-email">Email (não editável)</label>
-        <input id="perfil-edit-email" className={`${campo} cursor-not-allowed text-gray-500`} type="email" value={email} readOnly aria-describedby="perfil-email-nao-editavel" />
-        <p id="perfil-email-nao-editavel" className="-mt-2 px-5 text-xs text-gray-500">O backend não oferece alteração de email por este fluxo.</p>
+        <label className="sr-only" htmlFor="perfil-edit-email">Email</label>
+        <input id="perfil-edit-email" className={campo} type="email" value={emailAtual} onChange={(event) => setEmailAtual(event.target.value)} placeholder="Email" autoComplete="email" maxLength={254} required aria-describedby="perfil-email-dica" />
+        {emailAtual.trim().toLowerCase() !== email.toLowerCase() && <p id="perfil-email-dica" className="-mt-2 px-5 text-xs text-gray-500">Após salvar, use o novo e-mail para entrar na sua conta.</p>}
       </div>
       {erro && <p role="alert" className="mt-3 text-center text-sm text-red-700">{erro}</p>}
       <div className="mt-6 flex flex-col gap-2.5">

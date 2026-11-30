@@ -112,9 +112,10 @@ export default function PerfilStock({ userId }: { userId: number }) {
     return error instanceof Error ? error.message : fallback;
   }
 
-  async function saveProfile(dados: { nome: string; username: string; foto: File | null }) {
+  async function saveProfile(dados: { nome: string; username: string; email: string; foto: File | null }) {
     try {
-      const updated = await atualizarPerfil({ name: dados.nome, username: dados.username }, dados.foto);
+      const emailMudou = dados.email !== session.user?.email.toLowerCase();
+      const updated = await atualizarPerfil({ name: dados.nome, username: dados.username, ...(emailMudou ? { email: dados.email } : {}) }, dados.foto);
       setProfileResult((current) => current?.userId === userId && current.data
         ? { userId, data: { ...current.data, name: updated.name, username: updated.username, profilePictureUrl: updated.profilePictureUrl } }
         : current);
