@@ -41,3 +41,7 @@ export async function editarLoja(storeId: number, data: Partial<CriarLojaDto>, i
   const response = await api.patch<LojaPerfil>(`/stores/${storeId}`, montarDadosLoja(data, images));
   return response.data;
 }
+
+export async function deletarLoja(storeId: number): Promise<void> {
+  await api.delete(`/stores/${storeId}`);
+}

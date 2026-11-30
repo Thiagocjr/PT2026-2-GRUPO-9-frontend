@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { League_Spartan } from 'next/font/google';
 import { listarCategoriasPrincipais } from '@/src/services/categoriasService';
-import { editarLoja } from '@/src/services/lojasService';
+import { deletarLoja, editarLoja } from '@/src/services/lojasService';
 import type { LojaPerfil } from '@/src/types/loja';
 import CamposImagemLoja, { type ImagensLojaSelecionadas } from './CamposImagemLoja';
 import type { CategoriaLojaOpcao } from '@/src/types/categoria';
@@ -26,6 +26,7 @@ type Props = {
   store: LojaEditavel;
   categoryOptions?: CategoriaLojaOpcao[];
   onUpdated?: (store: LojaPerfil) => void;
+  onDeleted?: () => void;
 };
 
 const imagensVazias: ImagensLojaSelecionadas = { profileImage: null, logoImage: null, bannerImage: null };
@@ -48,7 +49,7 @@ function mensagemErro(error: unknown) {
 
 const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 
-export default function ModalEditarLoja({ open, onClose, store, categoryOptions, onUpdated }: Props) {
+export default function ModalEditarLoja({ open, onClose, store, categoryOptions, onUpdated, onDeleted }: Props) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [nome, setNome] = useState(store.name);
   const [categoriaId, setCategoriaId] = useState<number | string | null>(store.categoryId);
@@ -57,6 +58,7 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions,
   const [erroCategorias, setErroCategorias] = useState(false);
   const [images, setImages] = useState<ImagensLojaSelecionadas>(imagensVazias);
   const [salvando, setSalvando] = useState(false);
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [erroSalvamento, setErroSalvamento] = useState('');
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const [opcaoAtiva, setOpcaoAtiva] = useState(0);
@@ -162,7 +164,33 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions,
     setImages(imagensVazias);
     setErroSalvamento('');
     setDropdownAberto(false);
+    setConfirmandoExclusao(false);
     onClose();
+  }
+
+  // Primeiro clique pede confirmação; o segundo exclui a loja e seus produtos.
+  async function handleDelete() {
+    if (salvando || !store.id) return;
+    if (!confirmandoExclusao) {
+      setConfirmandoExclusao(true);
+      return;
+    }
+    setSalvando(true);
+    setErroSalvamento('');
+    try {
+      await deletarLoja(store.id);
+      setConfirmandoExclusao(false);
+      onClose();
+      onDeleted?.();
+    } catch (error) {
+      const mensagemServidor = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+      setErroSalvamento(
+        Array.isArray(mensagemServidor) ? mensagemServidor.join(' ') : mensagemServidor || 'Não foi possível excluir a loja. Tente novamente.',
+      );
+      setConfirmandoExclusao(false);
+    } finally {
+      setSalvando(false);
+    }
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -358,15 +386,22 @@ export default function ModalEditarLoja({ open, onClose, store, categoryOptions,
             />
           </div>
 
-          <button type="button" disabled title="Exclusão ainda indisponível" aria-describedby="aviso-acoes-indisponiveis" className="mt-7 h-[54px] w-full rounded-full bg-[#ff0000] text-[20px] font-normal text-white disabled:cursor-not-allowed sm:mt-[50px] sm:h-[65px] sm:text-[25px]">
-            DELETAR
+          <button
+            type="button"
+            onClick={handleDelete}
+            onBlur={() => setConfirmandoExclusao(false)}
+            disabled={salvando || !store.id}
+            aria-describedby={confirmandoExclusao ? 'aviso-exclusao-loja' : undefined}
+            className="mt-7 h-[54px] w-full rounded-full bg-[#ff0000] text-[20px] font-normal text-white transition hover:bg-[#d90000] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff0000] disabled:cursor-not-allowed disabled:opacity-60 sm:mt-[50px] sm:h-[65px] sm:text-[25px]"
+          >
+            {confirmandoExclusao ? 'CLIQUE DE NOVO PARA CONFIRMAR' : 'DELETAR'}
           </button>
+          {confirmandoExclusao && <p id="aviso-exclusao-loja" role="status" className="mt-2 text-center text-sm text-red-700">A loja e todos os seus produtos serão excluídos permanentemente.</p>}
 
           {erroSalvamento && <p role="alert" className="mt-5 text-center text-sm text-red-700">{erroSalvamento}</p>}
           <button type="submit" disabled={salvando || !store.id} title={!store.id ? 'A edição exige uma loja salva' : undefined} className="mx-auto mt-8 block h-[46px] w-[min(373px,70%)] rounded-full bg-[#6a38f3] text-[20px] font-normal text-white shadow-[0_4px_4px_rgba(0,0,0,0.25)] transition hover:bg-[#5928df] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a38f3] disabled:cursor-not-allowed disabled:opacity-50 sm:mt-[50px] sm:h-[53px] sm:text-[25px]">
             {salvando ? 'Salvando...' : 'Salvar'}
           </button>
-          <p id="aviso-acoes-indisponiveis" className="sr-only">Deletar ainda está indisponível.</p>
         </form>
       </div>
     </div>,

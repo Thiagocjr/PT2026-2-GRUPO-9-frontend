@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { League_Spartan } from 'next/font/google';
+import { useRouter } from 'next/navigation';
 import Header from '../Header';
 import BannerLoja from './BannerLoja';
 import CardProdutoLoja from './CardProdutoLoja';
@@ -33,6 +34,7 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
   const [modalAdicionarAberto, setModalAdicionarAberto] = useState(false);
   const [modalEditarAberto, setModalEditarAberto] = useState(false);
   const { authenticated, userId, isOwner } = useSessaoLoja(storeResult?.storeId === storeId ? storeResult.data.ownerId : undefined);
+  const router = useRouter();
 
   useEffect(() => {
     let active = true;
@@ -146,7 +148,7 @@ export default function PaginaLoja({ storeId }: { storeId: number }) {
         </div>
       </section>
       <ModalAdicionarProduto open={modalAdicionarAberto} storeId={storeId} storeCategoryId={store?.categoryId ?? null} onClose={() => setModalAdicionarAberto(false)} onCreated={handleProductCreated} />
-      {store && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={store} onUpdated={handleStoreUpdated} />}
+      {store && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={store} onUpdated={handleStoreUpdated} onDeleted={() => router.push(userId ? `/perfil/${userId}` : '/lojas')} />}
     </main>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Header from '../Header';
 import { listarAvaliacoesLoja } from '@/src/services/avaliacoesService';
 import type { RespostaAvaliacoesLoja } from '@/src/types/avaliacoes';
@@ -42,6 +43,7 @@ export default function AvaliacoesLoja({ storeId }: { storeId: number }) {
   const reviewStore = store ?? (editStore ? { id: editStore.id, name: editStore.name, bannerUrl: editStore.bannerUrl, ownerId: editStore.ownerId } : null);
   const reviews = data?.ratings;
   const { authenticated, userId, isOwner } = useSessaoLoja(editStore?.ownerId ?? store?.ownerId);
+  const router = useRouter();
   const average = reviews?.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
 
   function handleStoreUpdated(updated: LojaPerfil) {
@@ -68,7 +70,7 @@ export default function AvaliacoesLoja({ storeId }: { storeId: number }) {
       </div>
     </section>
     <ModalAdicionarProduto open={modalAdicionarAberto} storeId={storeId} storeCategoryId={editStore?.categoryId ?? null} onClose={() => setModalAdicionarAberto(false)} />
-    {editStore && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={editStore} onUpdated={handleStoreUpdated} />}
+    {editStore && <ModalEditarLoja open={modalEditarAberto} onClose={() => setModalEditarAberto(false)} store={editStore} onUpdated={handleStoreUpdated} onDeleted={() => router.push(userId ? `/perfil/${userId}` : '/lojas')} />}
     {reviewStore && <ModalAvaliacaoLoja
       open={modalReviewOpen}
       storeId={storeId}
