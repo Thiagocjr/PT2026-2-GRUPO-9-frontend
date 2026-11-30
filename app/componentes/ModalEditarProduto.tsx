@@ -2,12 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
-import { ChevronDown, ImagePlus, Minus, Plus, X } from 'lucide-react';
+import { ImagePlus, Minus, Plus, X } from 'lucide-react';
+import { League_Spartan } from 'next/font/google';
 import { listarCategoriasDoProduto } from '@/src/services/categoriasService';
 import { deletarProduto, editarProduto, type EditarProdutoDto, type SlotImagemProduto } from '@/src/services/produtosService';
 import type { CategoriaLojaOpcao } from '@/src/types/categoria';
 import type { ProdutoLoja } from '@/src/types/loja';
 import { formatPrice } from './lojas/CardProdutoLoja';
+import SeletorSubcategoria from './produtos/SeletorSubcategoria';
+
+const leagueSpartan = League_Spartan({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 
 type Slot =
   | { tipo: 'existente'; id: number; preview: string }
@@ -66,8 +70,8 @@ function SlotFoto({
   return (
     <div className="relative">
       <label
-        className={`relative flex cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border-2 border-dashed border-purple-500 bg-purple-50/60 text-purple-600 transition hover:bg-purple-100/60 focus-within:ring-2 focus-within:ring-purple-600 ${
-          grande ? 'h-[110px]' : 'h-[64px]'
+        className={`relative flex cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden border-2 border-dashed border-[#9b6aff] text-[#6a38f3] transition hover:bg-[#9b6aff]/10 focus-within:ring-2 focus-within:ring-[#8a38f5] ${
+          grande ? 'h-[100px] rounded-[10px] sm:h-[104px]' : 'h-[78px] rounded-[9px] sm:h-[84px]'
         } ${desabilitado ? 'pointer-events-none opacity-60' : ''}`}
       >
         <input
@@ -92,12 +96,12 @@ function SlotFoto({
             fill
             unoptimized
             onError={() => setErro(true)}
-            className="object-cover"
+            className="object-contain p-1"
           />
         ) : (
           <>
-            <ImagePlus className={grande ? 'h-8 w-8' : 'h-6 w-6'} strokeWidth={1.8} aria-hidden="true" />
-            {grande && <span className="text-[10px] text-black">Anexe as fotos do seu produto</span>}
+            <ImagePlus size={grande ? 27 : 24} strokeWidth={1.8} aria-hidden="true" />
+            {grande && <span className="text-[12px] leading-none text-black">Anexe as fotos do seu produto</span>}
           </>
         )}
       </label>
@@ -142,6 +146,7 @@ export default function ModalEditarProduto({
   const [fotosAlteradas, setFotosAlteradas] = useState(false);
   const [nome, setNome] = useState(produto.name);
   const [categorias, setCategorias] = useState<CategoriaLojaOpcao[] | null>(null);
+  const [erroCategorias, setErroCategorias] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
   const [descricao, setDescricao] = useState(produto.description ?? '');
   const [preco, setPreco] = useState(() => formatarPreco(precoInicial(produto.price)));
@@ -168,7 +173,11 @@ export default function ModalEditarProduto({
         const atual = itens.find((item) => normalizar(item.name) === normalizar(produto.categoryName));
         setCategoriaId(atual ? String(atual.id) : '');
       })
-      .catch(() => { if (ativo) setCategorias([]); });
+      .catch(() => {
+        if (!ativo) return;
+        setCategorias([]);
+        setErroCategorias('Não foi possível carregar as subcategorias.');
+      });
     return () => { ativo = false; };
   }, [storeCategoryId, produto.categoryName]);
 
@@ -266,11 +275,11 @@ export default function ModalEditarProduto({
   }
 
   const campo =
-    'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-black outline-none placeholder:text-gray-400 focus:border-purple-600 focus:ring-1 focus:ring-purple-600 disabled:opacity-60';
+    'h-[38px] w-full rounded-full bg-white px-4 text-sm text-black outline-none placeholder:text-[#999] focus-visible:ring-2 focus-visible:ring-[#8a38f5] disabled:opacity-60';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !enviando) onFechar();
       }}
@@ -281,23 +290,23 @@ export default function ModalEditarProduto({
         aria-modal="true"
         aria-labelledby={idTitulo}
         tabIndex={-1}
-        className="relative max-h-[92vh] w-full max-w-[420px] overflow-y-auto rounded-[24px] bg-white p-5 shadow-xl outline-none sm:p-6"
+        className={`${leagueSpartan.className} relative max-h-[calc(100dvh-24px)] w-full max-w-[560px] overflow-y-auto rounded-[18px] bg-[#f1f1f1] px-5 pb-5 pt-4 text-black shadow-[0_18px_60px_rgba(0,0,0,0.35)] outline-none sm:max-h-[calc(100dvh-48px)] sm:px-[30px] sm:pb-[26px] sm:pt-5`}
       >
         <button
           type="button"
           onClick={onFechar}
           disabled={enviando}
           aria-label="Fechar"
-          className="absolute right-4 top-4 text-black transition hover:text-purple-600 disabled:opacity-40"
+          className="absolute right-3 top-2 grid h-8 w-8 place-items-center rounded-full text-black hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-[#6a38f3] disabled:opacity-40"
         >
-          <X className="h-5 w-5" aria-hidden="true" />
+          <X aria-hidden="true" size={21} strokeWidth={1.7} />
         </button>
 
-        <h2 id={idTitulo} className="text-center text-lg font-semibold text-black">
+        <h2 id={idTitulo} className="mb-4 text-center text-lg font-medium sm:mb-5 sm:text-xl">
           Editar Produto
         </h2>
 
-        <form onSubmit={enviar} className="mt-4 space-y-3">
+        <form onSubmit={enviar} className="space-y-[10px]">
           <SlotFoto
             grande
             rotulo="Foto principal"
@@ -307,7 +316,7 @@ export default function ModalEditarProduto({
             onRemover={() => removerFoto(0)}
           />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="!mt-2 grid grid-cols-3 gap-2">
             {[1, 2, 3].map((i) => (
               <SlotFoto
                 key={i}
@@ -332,33 +341,23 @@ export default function ModalEditarProduto({
             className={campo}
           />
 
-          <div className="relative">
-            <select
-              value={categoriaId}
-              onChange={(e) => setCategoriaId(e.target.value)}
-              aria-label="Categoria"
-              disabled={enviando || categorias === null}
-              className={`${campo} appearance-none pr-9`}
-            >
-              {categorias === null && <option value="">Carregando categorias...</option>}
-              {categorias !== null && categoriaId === '' && <option value="">{produto.categoryName || 'Categoria'}</option>}
-              {categorias?.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-purple-600" />
-          </div>
+          <SeletorSubcategoria
+            opcoes={categorias}
+            valor={categoriaId}
+            onChange={setCategoriaId}
+            textoVazio={produto.categoryName || 'Subcategoria'}
+            erro={erroCategorias}
+            disabled={enviando}
+          />
 
           <textarea
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
             aria-label="Descrição"
             placeholder="Descrição do produto"
-            rows={4}
+            rows={3}
             disabled={enviando}
-            className={`${campo} resize-none`}
+            className="min-h-[74px] w-full resize-y rounded-[12px] bg-white px-4 py-3 text-sm text-black outline-none placeholder:text-[#555] focus-visible:ring-2 focus-visible:ring-[#8a38f5] disabled:opacity-60 sm:min-h-[82px]"
           />
 
           <input
@@ -378,22 +377,22 @@ export default function ModalEditarProduto({
             onClick={deletar}
             onBlur={() => setConfirmando(false)}
             disabled={enviando}
-            className="w-full rounded-xl bg-red-500 py-2 text-xs font-bold tracking-wide text-white transition hover:bg-red-600 disabled:opacity-60"
+            className="h-[34px] w-full rounded-full bg-[#ff1f1f] text-sm font-normal tracking-wide text-white transition hover:bg-[#e01010] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff1f1f] disabled:opacity-60"
           >
             {confirmando ? 'CLIQUE DE NOVO PARA CONFIRMAR' : 'DELETAR'}
           </button>
 
-          <div className="flex items-center justify-center gap-5 pt-1">
+          <div className="flex items-center justify-center gap-7 py-1 text-[#7139ff]">
             <button
               type="button"
               onClick={() => setEstoque((q) => Math.max(0, q - 1))}
               disabled={estoque === 0 || enviando}
               aria-label="Diminuir quantidade"
-              className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-purple-600 text-purple-600 transition hover:bg-purple-50 disabled:opacity-40"
+              className="grid h-10 w-10 place-items-center rounded-full border border-[#7139ff] transition hover:bg-[#7139ff]/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Minus className="h-4 w-4" aria-hidden="true" />
+              <Minus aria-hidden="true" size={19} strokeWidth={1.7} />
             </button>
-            <span aria-live="polite" className="min-w-8 text-center text-3xl font-medium text-purple-600">
+            <span aria-live="polite" className="min-w-12 text-center text-[32px] leading-none text-[#7139ff]">
               {estoque}
             </span>
             <button
@@ -401,19 +400,19 @@ export default function ModalEditarProduto({
               onClick={() => setEstoque((q) => Math.min(999, q + 1))}
               disabled={enviando}
               aria-label="Aumentar quantidade"
-              className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-purple-600 text-purple-600 transition hover:bg-purple-50 disabled:opacity-40"
+              className="grid h-10 w-10 place-items-center rounded-full border border-[#7139ff] transition hover:bg-[#7139ff]/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus aria-hidden="true" size={20} strokeWidth={1.7} />
             </button>
           </div>
 
-          {erro && <p role="alert" className="text-center text-xs text-red-700">{erro}</p>}
+          {erro && <p role="alert" className="text-center text-sm text-red-700">{erro}</p>}
 
-          <div className="flex justify-center pt-1">
+          <div className="flex justify-center">
             <button
               type="submit"
               disabled={!podeSalvar}
-              className="rounded-full bg-purple-600 px-12 py-1.5 text-xs font-bold text-white transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[34px] w-[min(210px,75%)] rounded-full bg-[#7139ff] text-sm font-medium text-white opacity-90 shadow-sm transition hover:bg-[#5f2ee8] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {enviando ? 'Salvando...' : 'Salvar'}
             </button>

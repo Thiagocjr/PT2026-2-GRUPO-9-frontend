@@ -44,7 +44,8 @@ export async function listarCategoriasDoProduto(storeCategoryId: number): Promis
 
   if (subcategories.length > 0) {
     return subcategories
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      // Ordem de cadastro = mesma ordem dos filtros das páginas de categoria.
+      .sort((a, b) => a.id - b.id)
       .map(({ id, name }) => ({ id, name }));
   }
 
